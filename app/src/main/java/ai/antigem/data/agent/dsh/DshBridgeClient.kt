@@ -1,5 +1,6 @@
 package ai.antigem.data.agent.dsh
 
+import ai.antigem.data.memory.memoryPage
 import ai.antigem.ui.chat.ChatPerf
 import ai.antigem.data.agent.opencode.bool
 import ai.antigem.data.agent.opencode.long
@@ -209,6 +210,8 @@ data class DshConfig(
     val model_titles: Boolean = true,
     /** Stop dsh (~300 MB) after this long without a running chat; 0 = keep it running. */
     val idle_stop_minutes: Int = 30,
+    /** Default stream idle timeout in seconds for built-in pi-ai routes and custom providers without their own; 0 = default. */
+    val response_timeout_sec: Int = 0,
     /** Browser access: dsh also serves its web UI on 127.0.0.1:[web_port]. */
     val web: Boolean = false,
     val web_port: Int = 0,
@@ -508,9 +511,24 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
 
     suspend fun stopProcess(): Result<Unit> = runCatching { checked(execute(post("/stop")), L.agent.dshBridgeClient.deepseekHarnessDidNotStop) }
 
-    /** Starts installing ("install"), updating ("update") or removing ("remove") dsh on the server. */
-    suspend fun startCliJob(action: String, deleteSettings: Boolean = false): Result<DshCliJob> = runCatching {
-        val body = if (action == "remove") buildJsonObject { put("delete_settings", deleteSettings) } else JsonObject(emptyMap())
+    /** Inspects what uninstalling DeepSeek Harness will remove (runtime/packages and optional ~/.dsh + settings). */
+    suspend fun uninstallInfo(): Result<ai.antigem.ui.agents.AgentUninstallInfo> = runCatching {
+        val text = execute(get("/cli/uninstall-info"))
+        val info = DshJson.decodeFromString<ai.antigem.ui.agents.AgentUninstallInfo>(text)
+        if (info.success && !info.installed && info.reason.isBlank() && info.method.isBlank()) {
+            error("The bridge is older than the app (no DeepSeek Harness uninstall info). Update the bridge.")
+        }
+        info
+    }
+
+    /** Starts installing ("install"), updating ("update") or removing ("remove" / "uninstall") dsh on the server. */
+    suspend fun startCliJob(action: String, deleteData: Boolean = false): Result<DshCliJob> = runCatching {
+        val body = if (action == "remove" || action == "uninstall") {
+            buildJsonObject {
+                put("delete_data", deleteData)
+                put("delete_settings", deleteData)
+            }
+        } else JsonObject(emptyMap())
         val r = DshJson.decodeFromString<CliJobResponse>(execute(post("/cli/$action", body)))
         if (!r.success) error(r.error ?: "Could not start the $action")
         r.job ?: DshCliJob(kind = action, running = true)
@@ -592,8 +610,9 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
      * The last [tail] turns ([beforeSeq]: older than that; [maxBytes] > 0: fewer when they are bigger than that, the
      * newest always), events after [afterSeq], or (both 0/-1) the whole chat. A bridge without `max_bytes` ignores it.
      */
-    suspend fun transcript(sessionId: String, tail: Int = 0, beforeSeq: Long = -1, afterSeq: Long = -1, maxBytes: Int = 0, previews: Boolean = false): Result<DshTranscriptPage> = runCatching {
+    suspend fun transcript(sessionId: String, tail: Int = 0, beforeSeq: Long = -1, afterSeq: Long = -1, maxBytes: Int = 0, previews: Boolean = false, memory: Boolean = false): Result<DshTranscriptPage> = runCatching {
         val q = StringBuilder("/transcript?session=").append(enc(sessionId))
+        if (memory) q.append("&memory=1")
         if (afterSeq >= 0) q.append("&after_seq=").append(afterSeq)
         else if (tail > 0) {
             q.append("&tail=").append(tail)
@@ -603,6 +622,11 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
             if (beforeSeq >= 0) q.append("&before_seq=").append(beforeSeq)
         }
         val perfStart = if (ChatPerf.on) System.nanoTime() else 0L
+        if (memory) {
+            val page = client.memoryPage<TranscriptResponse>(get(q.toString()), DshJson)
+            check(page.success) { page.error ?: "Could not read the chat" }
+            return@runCatching checkNotNull(page.transcript)
+        }
         val text = execute(get(q.toString()))
         val perfFetched = if (ChatPerf.on) System.nanoTime() else 0L
         val r = withContext(Dispatchers.Default) { DshJson.decodeFromString<TranscriptResponse>(text) }

@@ -1,7 +1,10 @@
 package ai.antigem.data.agent.claude
 
+import ai.antigem.data.memory.memoryPage
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.AgyBridgeService
+import ai.antigem.data.remote.McpDeviceId
+import ai.antigem.i18n.L
 import ai.antigem.ui.chat.ChatPerf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -82,16 +85,26 @@ class ClaudeBridgeClient(
      * A chat's transcript. [full]: everything written so far, also while its process is live (for reading a chat
      * without attaching to it); otherwise a live process' part is left to the session's event stream.
      */
-    suspend fun history(sessionId: String, full: Boolean = false, tailBytes: Long = 0, previews: Boolean = false): Result<ClaudeHistoryResponse> {
+    suspend fun history(sessionId: String, full: Boolean = false, tailBytes: Long = 0, previews: Boolean = false, beforeOff: Long = -1): Result<ClaudeHistoryResponse> {
+        if (full && tailBytes > 0 && previews) {
+            val path = subagentParents[sessionId]?.let { parent ->
+                "/sessions/$parent/subagents/${sessionId.removePrefix("agent-")}/history"
+            } ?: "/sessions/$sessionId/history"
+            val query = "?full=1&media=refs&preview=1&tail_bytes=$tailBytes&before_off=$beforeOff"
+            return runCatching { bridge.client.memoryPage(Request.Builder().url(url(path + query)).build(), ClaudeJson) }
+        }
         // a subagent listed by the VS Code bridge: its transcript lives under the chat that ran it
         subagentParents[sessionId]?.let { parent ->
             val agentId = sessionId.removePrefix("agent-")
+            if (tailBytes > 0) return streamed("/sessions/$parent/subagents/$agentId/history?tail_bytes=$tailBytes" +
+                (if (beforeOff >= 0) "&before_off=$beforeOff" else "") + (if (previews) "&preview=1" else ""))
             return get<ClaudeSubagentHistoryResponse>("/sessions/$parent/subagents/$agentId/history")
                 .map { ClaudeHistoryResponse(success = it.success, entries = it.entries, error = it.error) }
         }
         // media=refs: pictures come as files of the chat, not base64 (a bridge without it sends them as before)
         // tailBytes: only the newest whole turns whose lines take about that much (a long chat opens on its newest part)
         return streamed("/sessions/$sessionId/history?media=refs" + (if (full) "&full=1" else "") + (if (tailBytes > 0) "&tail_bytes=$tailBytes" else "") +
+            (if (beforeOff >= 0) "&before_off=$beforeOff" else "") +
             // previews: big tool results cut (read whole with toolResult when a card is opened)
             (if (previews) "&preview=1" else ""))
     }
@@ -207,6 +220,11 @@ class ClaudeBridgeClient(
     suspend fun saveSettings(settings: kotlinx.serialization.json.JsonObject): Result<BridgeSimpleResponse> =
         call(Request.Builder().url(url("/settings")).put(ClaudeJson.encodeToString(ClaudeSettingsPut(settings)).toRequestBody(jsonType)).build())
 
+    suspend fun saveApiTimeoutSec(seconds: Int): Result<ClaudeSettingsResponse> {
+        val body = buildJsonObject { put("api_timeout_sec", seconds.coerceAtLeast(0)) }
+        return call(Request.Builder().url(url("/settings")).patch(body.toString().toRequestBody(jsonType)).build())
+    }
+
     // ---- custom providers
     suspend fun providers(): Result<ClaudeProvidersResponse> = get("/providers")
 
@@ -276,6 +294,24 @@ class ClaudeBridgeClient(
 
     suspend fun addMcpServer(req: ClaudeMcpAddRequest): Result<ClaudeCommandOutput> = post("/mcp", ClaudeJson.encodeToString(req))
 
+    internal suspend fun updateMcpDeviceId(req: ClaudeMcpAddRequest, deviceId: String): Result<Unit> = runCatching {
+        check(McpDeviceId.isAppEndpoint(req.url)) { L.settings.mcpDeviceId.serverChanged }
+        val body = buildJsonObject {
+            put("name", req.name)
+            put("scope", req.scope)
+            put("cwd", req.cwd)
+            put("url", req.url)
+            put("deviceId", deviceId)
+        }
+        val response = post<ClaudeCommandOutput>("/mcp/device-id", body.toString()).getOrThrow()
+        check(response.success) {
+            when (response.error) {
+                "unknown claude endpoint" -> L.settings.mcpDeviceId.updateBridge
+                else -> response.error ?: L.settings.mcpDeviceId.serverChanged
+            }
+        }
+    }
+
     suspend fun removeMcpServer(name: String, scope: String?, cwd: String?): Result<ClaudeCommandOutput> {
         val q = buildString {
             append("/mcp?name=").append(java.net.URLEncoder.encode(name, "UTF-8"))
@@ -308,8 +344,20 @@ class ClaudeBridgeClient(
 
     suspend fun sandbox(): Result<ClaudeSandboxInfo> = call(Request.Builder().url(url("/sandbox")).get().build(), slowClient)
 
-    /** action: install | update */
-    suspend fun startCliJob(action: String): Result<ClaudeCliJobResponse> = post("/cli/$action")
+    /** Inspects what uninstalling Claude Code will remove (binary size/paths and optional ~/.claude data). */
+    suspend fun uninstallInfo(): Result<ai.antigem.ui.agents.AgentUninstallInfo> =
+        get<ai.antigem.ui.agents.AgentUninstallInfo>("/cli/uninstall-info").mapCatching { info ->
+            if (info.success && !info.installed && info.reason.isBlank() && info.method.isBlank()) {
+                error("The bridge is older than the app (no Claude Code uninstall). Update the bridge.")
+            }
+            info
+        }
+
+    /** action: install | update | uninstall */
+    suspend fun startCliJob(action: String, deleteData: Boolean = false): Result<ClaudeCliJobResponse> {
+        val body = if (action == "uninstall") buildJsonObject { put("delete_data", deleteData) }.toString() else "{}"
+        return post("/cli/$action", body)
+    }
 
     /** Dictation relay: send 16 kHz mono s16le PCM as binary frames; transcript frames come back as text. */
     fun openVoice(language: String, listener: WebSocketListener): WebSocket {

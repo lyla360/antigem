@@ -381,6 +381,16 @@ class OpenCodeTranscript(var sessionId: String = "") {
 
     fun userMessage(id: String): Msg? = messages[id]?.takeIf { it.role == "user" }
 
+    /** The newest step model since the last prompt delivered to OpenCode, if it has started a step. */
+    internal fun currentTurnModel(): String? {
+        var model: String? = null
+        for (message in messages.values) {
+            if (message.role == "user" && !message.local) model = null
+            if (message.role == "assistant" && message.model != null) model = message.model
+        }
+        return model
+    }
+
     /** The user's prompts in this chat, oldest first (as sent: hidden blocks included). */
     fun userPrompts(): List<String> = messages.values.filter { it.role == "user" }.map { it.text }
 
@@ -447,8 +457,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 val part = msg.parts.find { it.key == key }
                     ?: Part(key, if (reasoning) Part.Kind.REASONING else Part.Kind.TEXT).also { msg.parts.add(it) }
                 when {
-                    type.endsWith(".started") -> part.streaming = true
-                    type.endsWith(".delta") -> { part.text.append(d.str("delta").orEmpty()); part.streaming = true }
+                    type.endsWith(".started") -> { part.streaming = true; retryNotice = null }
+                    type.endsWith(".delta") -> { part.text.append(d.str("delta").orEmpty()); part.streaming = true; retryNotice = null }
                     else -> {
                         d.str("text")?.let { part.text.setLength(0); part.text.append(it); part.textRev++ }
                         part.streaming = false

@@ -7,6 +7,7 @@ import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import ai.antigem.ui.components.rememberFilePickerLauncher
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -912,11 +913,58 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         JSwitch(L.jarvis.settings.showWhatJarvisHeardAndSaid, null, transcript) { P.showTranscript.set(it) }
                     }
                 }
-                val avatarStrings = ai.antigem.ui.avatar3d.rememberAvatarStrings()
+                val compName by P.companionName.state.collectAsState()
+                val avatarStrings = ai.antigem.ui.avatar3d.rememberAvatarStrings(compName)
                 JCard(cardBg, cardBorder, avatarStrings.settingsSectionTitle) {
                     val use3d by P.avatar3dEnabled.state.collectAsState()
                     JSwitch(avatarStrings.settingsEnable3d, avatarStrings.settingsEnable3dSub, use3d) { P.avatar3dEnabled.set(it) }
                     if (use3d) {
+                        OutlinedTextField(
+                            value = compName,
+                            onValueChange = { P.companionName.set(it.take(32)) },
+                            label = { Text(avatarStrings.companionNameLabel, fontSize = 12.sp) },
+                            placeholder = { Text(avatarStrings.companionNameHint, fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = {
+                                val clean = compName.trim().ifEmpty { "ياسمين" }
+                                P.companionName.set(clean)
+                                P.wakePhrase.set("يا $clean, $clean")
+                                P.wakeMatch.set("name")
+                                Toast.makeText(context, avatarStrings.wakePhraseSynced, Toast.LENGTH_SHORT).show()
+                            }) {
+                                Text(avatarStrings.syncWakePhraseBtn, fontSize = 12.sp)
+                            }
+                        }
+
+                        val avStyle by P.avatarStyle.state.collectAsState()
+                        Text(avatarStrings.styleLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        JChips(
+                            listOf(
+                                "anime2d" to avatarStrings.styleAnime2d,
+                                "3d" to avatarStrings.style3d,
+                                "custom" to avatarStrings.styleCustom
+                            ),
+                            avStyle
+                        ) { nextStyle ->
+                            P.avatarStyle.set(nextStyle)
+                            if (nextStyle == "custom") P.avatarEnabled.set(true)
+                        }
+
+                        val autoFraming by P.avatarAutoFraming.state.collectAsState()
+                        JSwitch(avatarStrings.autoFramingLabel, avatarStrings.autoFramingSub, autoFraming) {
+                            P.avatarAutoFraming.set(it)
+                        }
+
+                        if (avStyle == "custom") {
+                            JHint(avatarStrings.customStyleHint)
+                        }
+
                         val avTheme by P.avatar3dTheme.state.collectAsState()
                         Text(avatarStrings.themeLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         JChips(listOf("cyan" to "Cyan", "violet" to "Violet", "emerald" to "Emerald", "gold" to "Gold"), avTheme) { P.avatar3dTheme.set(it) }
@@ -1098,10 +1146,10 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
     var busy by remember { mutableStateOf(false) }
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val picker = rememberFilePickerLauncher(ActivityResultContracts.GetContent()) { uri ->
         val slot = pickFor
         pickFor = null
-        if (uri == null || slot == null) return@rememberLauncherForActivityResult
+        if (uri == null || slot == null) return@rememberFilePickerLauncher
         busy = true
         scope.launch {
             val bmp = JarvisAvatar.decodeSource(context, uri)
@@ -1109,8 +1157,8 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
             if (bmp == null) toast(L.jarvis.settings.avatarCouldNotRead) else crop = slot to bmp
         }
     }
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val folderPicker = rememberFilePickerLauncher(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberFilePickerLauncher
         busy = true
         scope.launch {
             val n = JarvisAvatar.importFolder(context, uri)

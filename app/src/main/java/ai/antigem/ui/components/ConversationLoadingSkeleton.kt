@@ -27,8 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.antigem.domain.model.AgentKind
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.i18n.L
+import ai.antigem.ui.agents.AgentMark
 
 @Composable
 fun EngineWarmingUpView(
@@ -41,20 +43,7 @@ fun EngineWarmingUpView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(ClaudeTerracotta.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.SmartToy,
-                contentDescription = null,
-                tint = ClaudeTerracotta,
-                modifier = Modifier.size(32.dp)
-            )
-        }
+        AgentMark(AgentKind.AGY, size = 64.dp)
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -514,20 +503,7 @@ fun NewChatCheckingAuthPromptCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(60.dp)
-                .clip(CircleShape)
-                .background(ClaudeTerracotta.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.SmartToy,
-                contentDescription = null,
-                tint = ClaudeTerracotta,
-                modifier = Modifier.size(30.dp)
-            )
-        }
+        AgentMark(AgentKind.AGY, size = 60.dp)
 
         Spacer(modifier = Modifier.height(16.dp))
 

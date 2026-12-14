@@ -315,6 +315,7 @@ fun DshProvidersPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     var keyFor by remember { mutableStateOf<DshBuiltinProvider?>(null) }
     var toDelete by remember { mutableStateOf<DshCustomProvider?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var savingTimeout by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
 
     LaunchedEffect(Unit) {
@@ -347,6 +348,28 @@ fun DshProvidersPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
         loadError?.let { ProvNote(it, QuotaRed) }
         val cfg = config
         if (cfg != null) {
+            ai.antigem.ui.agents.AgentTimeoutCard(
+                seconds = cfg.response_timeout_sec,
+                presets = listOf(0, 90, 180, 600, 900, 1800),
+                zeroLabel = L.agents.timeout.default5Min,
+                accent = DshAccent,
+                subtitle = L.dsh.providers.responseTimeoutHint,
+                saving = savingTimeout,
+                onSelect = { sec ->
+                    savingTimeout = true
+                    settings.setResponseTimeoutSec(sec) { err ->
+                        savingTimeout = false
+                        if (err == null) providersToast(L.agents.timeout.saved) else providersToast(err, ok = false)
+                    }
+                },
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.DSH_PAGE,
+                    L.agents.timeout.responseTimeout,
+                    hint = L.dsh.providers.responseTimeoutHint,
+                    keywords = "timeout stream idle wait seconds slow model",
+                    page = "PROVIDERS"
+                )
+            )
             ProvDefaultModelCard(cfg, models, settings, onChange = { picking = true })
             ProvBuiltinCard(cfg, onOpen = { keyFor = it })
             ProvCustomCard(cfg, onAdd = { editing = DshCustomProvider() }, onEdit = { editing = it }, onDelete = { toDelete = it })

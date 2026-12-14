@@ -1,6 +1,7 @@
 package ai.antigem.data.teams
 
 import android.app.Application
+import android.database.sqlite.SQLiteException
 import android.util.Log
 import ai.antigem.data.agent.AgentTeamLinks
 import ai.antigem.data.agent.HiddenChats
@@ -9,6 +10,7 @@ import ai.antigem.data.teams.engine.EngineRunner
 import ai.antigem.data.teams.engine.EngineSession
 import ai.antigem.data.teams.health.MemberHealth
 import ai.antigem.data.teams.run.Persona
+import ai.antigem.data.teams.safety.TeamNeeds
 import ai.antigem.data.teams.store.TeamFiles
 import ai.antigem.data.teams.chats.ChatRouter as ChatRouterOrder
 import ai.antigem.data.teams.store.TeamsDb
@@ -17,11 +19,13 @@ import ai.antigem.ui.chat.ChatViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -43,9 +47,11 @@ object TeamCore {
     internal lateinit var engine: EngineRunner
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    @Volatile
-    var attached = false
-        private set
+    internal enum class StartupState { LOADING, READY, STORAGE_UNAVAILABLE }
+
+    private val _startupState = MutableStateFlow(StartupState.LOADING)
+    internal val startupState = _startupState.asStateFlow()
+    val attached: Boolean get() = _startupState.value == StartupState.READY
 
     private val _members = MutableStateFlow<List<Member>>(emptyList())
     val members: StateFlow<List<Member>> = _members.asStateFlow()
@@ -65,41 +71,68 @@ object TeamCore {
     internal val working = ConcurrentHashMap<String, String>()
     internal val memberLocks = ConcurrentHashMap<String, Mutex>()
     /** Empty chats on screen the user linked to a member (chat id → member id): its first message starts the member's DM. */
-    internal val pendingLinks = ConcurrentHashMap<String, String>()
+    private val pendingLinks = ConcurrentHashMap<String, String>()
     /** DM sessions whose next message starts fresh (chat ⋮ → Start fresh now). */
     internal val forceFresh: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val _pending = MutableStateFlow<Map<String, String>>(emptyMap())
     val pending: StateFlow<Map<String, String>> = _pending.asStateFlow()
 
+    @Synchronized
     fun attach(application: Application, viewModel: ChatViewModel) {
-        if (attached) return
+        if (::db.isInitialized) return
         app = application
         vm = viewModel
         TeamSecret.init(app)
         files = TeamFiles.under(LocalEnvironmentManager.getHomeDir(app))
-        files.root.mkdirs()
         db = TeamsDb(app, files.dbFile)
         engine = EngineRunner(app, scope, vm)
         // a member's chat on the normal chat screen keeps its persona and tools
         AgentTeamLinks.claude = { id -> screenSetup(id)?.let { engine.claudeSetup(it) } }
         AgentTeamLinks.codex = { id -> screenSetup(id)?.let { engine.codexSetup(it) } }
-        attached = true
+        start()
+    }
+
+    internal fun retryStartup() {
+        if (_startupState.compareAndSet(StartupState.STORAGE_UNAVAILABLE, StartupState.LOADING)) start()
+    }
+
+    private fun start() {
         scope.launch {
-            runCatching { reload(); refreshHidden() }.onFailure { Log.w(TAG, "load: ${it.message}") }
+            if (!loadStartupData()) {
+                _startupState.value = StartupState.STORAGE_UNAVAILABLE
+                return@launch
+            }
+            _startupState.value = StartupState.READY
+            bump()
             ai.antigem.data.teams.mail.Scheduler.start()
             ai.antigem.data.teams.mail.Scheduler.kick()
-            ai.antigem.data.teams.safety.TeamNeeds.reload()
             ai.antigem.data.teams.safety.Broker.start()
             // routines the user set: the next one's time wakes the clock while AntiGem runs in the background
             runCatching { ai.antigem.data.teams.timers.RoutineAlarm.schedule(app) }
             // every minute: quiet hours end → one summary; routines due; the morning summary (docs/teams/06, 04 § Recurring)
             while (true) {
-                kotlinx.coroutines.delay(60_000)
+                delay(60_000)
                 runCatching { ai.antigem.data.teams.attention.TeamNotifier.tick() }
                 runCatching { ai.antigem.data.teams.timers.Routines.tick(ai.antigem.data.teams.mail.Scheduler.startedAt) }
                 runCatching { ai.antigem.data.teams.attention.TeamNotifier.morningTick() }
             }
         }
+    }
+
+    private suspend fun loadStartupData(): Boolean = withContext(Dispatchers.IO) {
+        for (attempt in 1..2) {
+            try {
+                files.root.mkdirs()
+                refreshHidden()
+                TeamNeeds.reload(db)
+                reload()
+                return@withContext true
+            } catch (e: SQLiteException) {
+                Log.w(TAG, "Could not load Teams storage (attempt $attempt)", e)
+                if (attempt == 1) delay(500L)
+            }
+        }
+        false
     }
 
     fun reload() {
@@ -129,7 +162,7 @@ object TeamCore {
     fun statusLine(): String? {
         if (!attached) return null
         val w = working.size
-        val n = ai.antigem.data.teams.safety.TeamNeeds.items.value.size
+        val n = TeamNeeds.items.value.size
         if (w == 0 && n == 0) return null
         return ai.antigem.i18n.L.teams.teamCore.teamsValue(listOfNotNull(
             w.takeIf { it > 0 }?.let { ai.antigem.i18n.L.teams.teamCore.countWorking(it) },
@@ -290,13 +323,26 @@ object TeamCore {
 
     fun cleanName(raw: String) = raw.trim().split(Regex("\\s+")).firstOrNull()?.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.orEmpty().take(24)
 
-    /** Saves [m] (the persona reaches its chats on their next message: setups are compared by key). */
+    /** Saves [m] (model/persona changes reach live chats on their next turn; agent changes archive old-agent sessions cleanly). */
     fun updateMember(m: Member): Result<Unit> = runCatching {
-        // a changed agent or model: try again at once
-        member(m.id)?.let { old -> if (old.agent != m.agent || old.talk != m.talk || old.work != m.work) blocked.remove(m.id) }
+        val old = member(m.id)
         require(_members.value.none { it.id != m.id && it.name.equals(m.name, true) }) { "There is already a member called ${m.name}" }
+        val agentChanged = old != null && old.agent != m.agent
+        val modelChanged = old != null && (old.talk != m.talk || old.work != m.work)
+        if (agentChanged || modelChanged) blocked.remove(m.id)
         files.writeMember(m.copy(updatedAt = System.currentTimeMillis()))
+        if (agentChanged) {
+            val stale = db.sessions(m.id).filter { it.place != Place.DM && it.agent != m.agentKind }
+            stale.forEach { s ->
+                live.remove(s.id)?.let { runCatching { it.release() } }
+                db.putSession(s.copy(archived = true))
+                if (s.agent == AgentKind.OPENCODE) scope.launch { engine.removeOpenCodeAgent(s.id) }
+            }
+            askGlobalToolsOnce(m.agentKind)
+            refreshHidden()
+        }
         reload()
+        if (agentChanged || modelChanged) ai.antigem.data.teams.mail.Scheduler.kick()
     }
 
     fun readFile(memberId: String, name: String) = files.readMemberFile(memberId, name)
@@ -340,6 +386,16 @@ object TeamCore {
         return TeamTurns.dm(m, text, newTopic, listed, allowGlobal)
     }
 
+    /** Snapshot the selected backend directly, before the first send switches to a new native chat. */
+    internal fun screenMember(profile: Member, agent: AgentKind): Member = profile.forDm(agent, when (agent) {
+        AgentKind.CLAUDE -> ModelChoice(vm.claudeBackend.selectedModelId.value, vm.claudeBackend.effort.value.orEmpty())
+        AgentKind.CODEX -> ModelChoice(vm.codexBackend.selectedModelId.value, vm.codexBackend.effort.value)
+        AgentKind.DSH -> ModelChoice(vm.dshBackend.selectedModelId.value, vm.dshBackend.effort.value)
+        AgentKind.OPENCODE -> ModelChoice(vm.openCodeBackend.selectedModelId.value)
+        AgentKind.AGY -> ModelChoice(vm.agyBackend.selectedModelId.value)
+        AgentKind.LOCAL -> ModelChoice()
+    })
+
     /** The chat screen: a message typed in a member's chat (see [TeamTurns.intercept]). */
     fun interceptScreenMessage(chatId: String?, text: String): String? = TeamTurns.intercept(chatId, text)
 
@@ -349,10 +405,13 @@ object TeamCore {
         _pending.value = HashMap(pendingLinks)
     }
 
-    fun unlinkEmptyChat(chatId: String) {
-        pendingLinks.remove(chatId)
+    internal fun takeEmptyChatLink(chatId: String): String? {
+        val memberId = pendingLinks.remove(chatId) ?: return null
         _pending.value = HashMap(pendingLinks)
+        return memberId
     }
+
+    fun unlinkEmptyChat(chatId: String) { takeEmptyChatLink(chatId) }
 
     /** "Make this chat Raj's": an existing chat of the member's agent becomes one of its DM topics from the next message on. */
     fun adoptChat(nativeId: String, memberId: String): Result<Unit> = runCatching {
@@ -371,15 +430,11 @@ object TeamCore {
      * hidden) and opens on screen. Returns at once; the member's answer arrives in the new chat.
      */
     fun continueWith(memberId: String, conv: ai.antigem.domain.model.Conversation, messages: List<ai.antigem.domain.model.ChatMessage>) {
-        val m = member(memberId) ?: return
+        val m = screenMember(member(memberId) ?: return, conv.agent)
         val tail = ai.antigem.data.teams.run.FreshChats.transcriptOf(messages, maxChars = 12_000)
         val carry = "The user handed you their chat \"${conv.title.take(80)}\" to continue. Its end (\"Member\" = the agent that " +
             "worked there, not you):\n\n$tail\n\nSay in two or three lines what you understood and what you would do next."
-        scope.launch {
-            TeamTurns.dm(m, "Continue my chat \"${conv.title.take(60)}\".", newTopic = true, listed = true, allowGlobal = false, carryIn = carry) { id ->
-                vm.openChatFromOutside(id, m.agentKind)
-            }
-        }
+        TeamTurns.startOnScreen(conv, m, "Continue my chat \"${conv.title.take(60)}\".", newTopic = true, carryIn = carry)
     }
 
     /** Chat ⋮ → Start fresh now: the member chat [nativeId]'s next message continues in a fresh chat with a summary. */
@@ -483,8 +538,9 @@ object TeamCore {
     private fun screenSetup(nativeId: String): EngineRunner.Setup? {
         if (!attached) return null
         val s = db.sessionByNative(nativeId) ?: return null
-        val m = member(s.memberId) ?: return null
-        return setupFor(m, s.id, MemberHealth.check(vm, m))
+        val m = s.participant(member(s.memberId) ?: return null)
+        if (s.agent != m.agentKind) return null
+        return setupFor(m, s.id, MemberHealth.check(vm, m, dm = s.place == Place.DM))
     }
 
     internal fun setupFor(m: Member, sessionId: String, h: MemberHealth.Status, work: Boolean = false): EngineRunner.Setup {
@@ -509,7 +565,8 @@ object TeamCore {
             key = Persona.hash(persona, m.access, h.model, h.effort.ifBlank { choice.effort }),
             sessionId = sessionId, persona = persona, token = token, access = m.access,
             folder = m.folder, model = h.model.ifBlank { choice.model }, effort = h.effort.ifBlank { choice.effort },
-            title = "◆ ${m.name}"
+            title = "◆ ${m.name}",
+            personaKey = Persona.hash(persona, m.access)
         )
     }
 

@@ -75,7 +75,10 @@ fun Jarvis3DInAppOverlay(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val s = rememberAvatarStrings()
+    val companionName by JarvisPreferences.companionName.state.collectAsState()
+    val autoFraming by JarvisPreferences.avatarAutoFraming.state.collectAsState()
+    val s = rememberAvatarStrings(companionName)
+    val displayName = companionName.trim().ifEmpty { s.title }
 
     val companion by JarvisCompanionBrain.state.collectAsState()
     val phase by JarvisController.phase.collectAsState()
@@ -252,7 +255,7 @@ fun Jarvis3DInAppOverlay(
                         Box(Modifier.size(6.dp).clip(CircleShape).background(stateTint))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            poseDisplayLabel(companion.pose, s),
+                            "$displayName · ${poseDisplayLabel(companion.pose, s)}",
                             color = stateTint,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
@@ -293,16 +296,17 @@ fun Jarvis3DInAppOverlay(
                 modifier = Modifier.offset { IntOffset(posX.roundToInt(), posY.roundToInt()) },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val orbShape = if (autoFraming && !isWorkingPose(companion.pose)) CircleShape else RoundedCornerShape(24.dp)
                 Box(
                     modifier = Modifier
                         .size(avatarDp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(orbShape)
                         .background(
                             Brush.radialGradient(
                                 listOf(stateTint.copy(alpha = 0.16f), Color(0x66080D18))
                             )
                         )
-                        .border(1.2.dp, stateTint.copy(alpha = 0.48f), RoundedCornerShape(24.dp))
+                        .border(1.2.dp, stateTint.copy(alpha = 0.48f), orbShape)
                         .pointerInput(screenW, screenH, avatarPx) {
                             detectDragGestures(
                                 onDragStart = {

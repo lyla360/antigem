@@ -144,7 +144,9 @@ fun JarvisFloatingChatWindow(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val s = rememberAvatarStrings()
+    val companionName by JarvisPreferences.companionName.state.collectAsState()
+    val s = rememberAvatarStrings(companionName)
+    val displayName = companionName.trim().ifEmpty { s.title }
 
     val companion by JarvisCompanionBrain.state.collectAsState()
     val callState by AgyVoiceCall.state.collectAsState()
@@ -223,7 +225,7 @@ fun JarvisFloatingChatWindow(
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        s.title,
+                        displayName,
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -307,7 +309,7 @@ fun JarvisFloatingChatWindow(
                     statusText = companion.statusLabel,
                     modifier = Modifier
                         .align(if (stageExpanded) Alignment.Center else Alignment.CenterStart)
-                        .then(if (stageExpanded) Modifier.fillMaxSize() else Modifier.width(68.dp).fillMaxHeight())
+                        .then(if (stageExpanded) Modifier.size(124.dp) else Modifier.size(50.dp))
                 )
 
                 // Floating stage overlay badges & live call controls

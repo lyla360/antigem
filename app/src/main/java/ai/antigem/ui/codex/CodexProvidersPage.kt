@@ -126,7 +126,9 @@ fun CodexProvidersPage(backend: CodexChatBackend) {
     val context = LocalContext.current
     val providers by backend.providers.collectAsState()
     var configProviders by remember { mutableStateOf<List<CodexConfigProvider>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
+    var defaultIdleTimeoutSec by remember { mutableStateOf(0) }
+    var savingTimeout by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var editing by remember { mutableStateOf<Pair<CodexProvider, String?>?>(null) }
     var toDelete by remember { mutableStateOf<CodexProvider?>(null) }
     var saved by remember { mutableStateOf<CodexProvider?>(null) }
@@ -139,7 +141,10 @@ fun CodexProvidersPage(backend: CodexChatBackend) {
     suspend fun reload() {
         loading = true
         backend.client.providers(detect = true).onSuccess { r ->
-            if (r.success) configProviders = r.config_providers.orEmpty()
+            if (r.success) {
+                configProviders = r.config_providers.orEmpty()
+                defaultIdleTimeoutSec = r.default_idle_timeout_sec
+            }
         }
         backend.refreshProviders()
         loading = false
@@ -159,6 +164,34 @@ fun CodexProvidersPage(backend: CodexChatBackend) {
             if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = CodexAccent)
             else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
         }
+
+        ai.antigem.ui.agents.AgentTimeoutCard(
+            seconds = defaultIdleTimeoutSec,
+            presets = listOf(0, 90, 180, 600, 900, 1800),
+            zeroLabel = L.agents.timeout.default5Min,
+            accent = CodexAccent,
+            subtitle = L.codex.providers.responseTimeoutHint,
+            saving = loading || savingTimeout,
+            onSelect = { sec ->
+                savingTimeout = true
+                scope.launch {
+                    backend.client.saveDefaultIdleTimeout(sec)
+                        .onSuccess { savedSec ->
+                            defaultIdleTimeoutSec = savedSec
+                            toast(context, L.agents.timeout.saved)
+                        }
+                        .onFailure { toast(context, it.message ?: L.common.failed) }
+                    savingTimeout = false
+                }
+            },
+            modifier = Modifier.searchableSetting(
+                SettingsSection.CODEX_PAGE,
+                L.agents.timeout.responseTimeout,
+                hint = L.codex.providers.responseTimeoutHint,
+                keywords = "timeout stream idle wait seconds slow model",
+                page = "PROVIDERS"
+            )
+        )
 
         // ---- providers set up by hand in config.toml
         configProviders.filter { !it.imported }.forEach { cp ->

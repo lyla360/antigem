@@ -21,13 +21,16 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,8 +46,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +67,7 @@ import ai.antigem.data.remote.HubMediaResolver
 import kotlinx.coroutines.launch
 import ai.antigem.domain.model.ChatMessage
 import ai.antigem.domain.model.MessageRole
+import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.theme.GeminiBlue
 import androidx.compose.material.icons.rounded.HeadsetMic
@@ -336,6 +342,13 @@ fun MessageBubble(
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
+
+                            Spacer(modifier = Modifier.width(4.dp))
+
+                            MessageReadAloudControls(
+                                messageId = message.id,
+                                content = message.content
+                            )
 
                             Spacer(modifier = Modifier.width(4.dp))
 
@@ -825,22 +838,10 @@ fun AssistantMessageFooter(
 
             Spacer(modifier = Modifier.width(4.dp))
 
-            // the whole reply in one selection area (the feed selects one block at a time)
-            var showSelectText by remember { mutableStateOf(false) }
-            IconButton(
-                onClick = { showSelectText = true },
-                modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.SelectAll,
-                    contentDescription = L.components.messageBubble.selectText,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            if (showSelectText) {
-                SelectTextSheet(content = message.content) { showSelectText = false }
-            }
+            MessageReadAloudControls(
+                messageId = message.id,
+                content = message.content
+            )
 
             if (canRetry) Spacer(modifier = Modifier.width(4.dp))
 
@@ -1008,18 +1009,22 @@ fun TokenUsageTelemetryPill(
         ((usage.cachedTokens.toDouble() / (usage.promptTokens + usage.cachedTokens)) * 100).toInt().coerceIn(0, 100)
     } else 0
 
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val inputColor = ai.antigem.theme.AppColors.info
-    val outputColor = ai.antigem.theme.AppColors.success
-    val cacheColor = ai.antigem.theme.AppColors.warning
+    val colors = MaterialTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val metadataColor = AppColors.textSecondary
+    val valueColor = lerp(colors.onSurface, metadataColor, 0.55f)
+    val inputColor = lerp(valueColor, AppColors.info, 0.48f)
+    val outputColor = lerp(valueColor, AppColors.success, 0.48f)
+    val cacheColor = lerp(valueColor, AppColors.warning, 0.55f)
+    val costColor = lerp(valueColor, AppColors.accentTeal, 0.50f)
+    val modelColor = lerp(valueColor, AppColors.accentAlt, 0.48f)
     // tap: the reply's full usage and model (the raw payload, when there is one, opens from there)
     var showDetails by remember { mutableStateOf(false) }
     val showCost by ai.antigem.data.preferences.ReplyCostSetting.show.collectAsState()
 
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.7f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.18f)),
+        color = colors.surfaceVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClickLabel = L.common.details, role = Role.Button) { showDetails = true }
@@ -1028,7 +1033,7 @@ fun TokenUsageTelemetryPill(
         Row(
             modifier = Modifier
                 .padding(horizontal = 7.dp, vertical = 3.dp)
-                // TalkBack: exact counts in words, not "inbox tray 12k, outbox tray 3k, high voltage…"
+                // TalkBack: announce the exact counts and what they measure.
                 .clearAndSetSemantics {
                     contentDescription = buildList {
                         add(L.components.a11y.tokenUsage(usage.promptTokens, usage.outputTokens))
@@ -1041,43 +1046,37 @@ fun TokenUsageTelemetryPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = "📥 ${formatCompactTokens(usage.promptTokens)}",
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = inputColor,
-                maxLines = 1,
-                softWrap = false
+            TokenUsageMetric(
+                value = formatCompactTokens(usage.promptTokens),
+                icon = Icons.Outlined.ArrowDownward,
+                iconTint = lerp(metadataColor, AppColors.info, 0.75f),
+                color = inputColor
             )
-            Text(
-                text = "📤 ${formatCompactTokens(usage.outputTokens)}",
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = outputColor,
-                maxLines = 1,
-                softWrap = false
+            TokenUsageMetric(
+                value = formatCompactTokens(usage.outputTokens),
+                icon = Icons.Outlined.ArrowUpward,
+                iconTint = lerp(metadataColor, AppColors.success, 0.75f),
+                color = outputColor
             )
             if (usage.cachedTokens > 0) {
-                Text(
-                    text = "⚡ ${formatCompactTokens(usage.cachedTokens)} ($cachePct%)",
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                val cacheCount = remember(usage.cachedTokens) {
+                    NumberFormat.getIntegerInstance(Locale.US).format(usage.cachedTokens)
+                }
+                TokenUsageMetric(
+                    value = "$cacheCount ($cachePct%)",
+                    icon = Icons.Outlined.Storage,
+                    iconTint = lerp(metadataColor, AppColors.warning, 0.80f),
                     color = cacheColor,
-                    maxLines = 1,
-                    softWrap = false
+                    fontWeight = FontWeight.Bold
                 )
             }
             if (usage.durationMs > 0) {
-                Text(
-                    text = "⏱️ ${formatDuration(usage.durationMs)}",
-                    fontSize = 10.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false
+                TokenUsageMetric(
+                    value = formatDuration(usage.durationMs),
+                    icon = Icons.Outlined.Schedule,
+                    iconTint = metadataColor,
+                    color = metadataColor,
+                    fontWeight = FontWeight.Normal
                 )
             }
             // what the reply cost, when the agent reports it (OpenCode, Claude) and Settings → Appearance turns it on
@@ -1088,7 +1087,7 @@ fun TokenUsageTelemetryPill(
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    color = ai.antigem.theme.AppColors.accentTeal,
+                    color = costColor,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1098,7 +1097,7 @@ fun TokenUsageTelemetryPill(
                     text = shortModelName(model),
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = modelColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -1109,7 +1108,7 @@ fun TokenUsageTelemetryPill(
                     text = "(est.)",
                     fontSize = 9.5.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    color = metadataColor.copy(alpha = 0.7f),
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1118,6 +1117,31 @@ fun TokenUsageTelemetryPill(
     }
     if (showDetails) {
         TokenUsageDetailsSheet(usage, onViewPayload) { showDetails = false }
+    }
+}
+
+@Composable
+private fun TokenUsageMetric(
+    value: String,
+    icon: ImageVector,
+    iconTint: Color,
+    color: Color,
+    fontWeight: FontWeight = FontWeight.SemiBold
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(11.dp), tint = iconTint)
+        Text(
+            text = value,
+            fontSize = 10.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = fontWeight,
+            color = color,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -1192,7 +1216,7 @@ private fun formatUserDisplayContent(content: String): String {
 }
 
 /** Where a picture attachment is read from: its local copy, its bridge address, or its path. */
-internal fun attachmentRawUri(attachment: ai.antigem.domain.model.ChatAttachment): String {
+internal fun attachmentRawUri(attachment: ai.antigem.domain.model.ChatAttachment, includeData: Boolean = true): String {
     val path = attachment.path
     return when {
         !attachment.localUri.isNullOrBlank() -> attachment.localUri
@@ -1200,7 +1224,7 @@ internal fun attachmentRawUri(attachment: ai.antigem.domain.model.ChatAttachment
         path.startsWith("data:image/") || path.startsWith("http://") || path.startsWith("https://") || path.startsWith("content://") -> path
         path.startsWith("file://") -> path
         path.isNotBlank() -> "file://$path"
-        !attachment.base64.isNullOrBlank() -> "data:${attachment.mimeType ?: "image/jpeg"};base64,${attachment.base64}"
+        includeData && !attachment.base64.isNullOrBlank() -> "data:${attachment.mimeType ?: "image/jpeg"};base64,${attachment.base64}"
         else -> ""
     }
 }
@@ -1221,66 +1245,24 @@ internal fun UserMessageImageItem(
     onImageClick: ((String) -> Unit)?
 ) {
     val context = LocalContext.current
-    val rawUri = remember(attachment) { attachmentRawUri(attachment).let { if (it.startsWith("data:") && !attachment.base64.isNullOrBlank()) "" else it } }
-    val memKey = remember(rawUri) { HubMediaResolver.normalizeKey(rawUri) }
-    var resolvedUri by remember(rawUri) {
-        mutableStateOf(if (rawUri.isNotBlank()) HubMediaResolver.getResolvedUriSync(context, rawUri) else "")
-    }
-    // only when the caller wants to hear of a failure (a user's own pictures keep nothing extra)
-    val load = if (onFailed != null) remember(rawUri) { ImageLoadState() } else null
-
-    LaunchedEffect(rawUri) {
-        if (rawUri.isNotBlank() && !HubMediaResolver.isLocalOrCached(context, rawUri)) {
-            val res = HubMediaResolver.resolveMediaUri(context, rawUri)
-            if (res.isNotBlank()) {
-                resolvedUri = res
-            }
-        }
-        load?.fetching?.value = false
-    }
-
-    // a bridge file needs the authenticated fetch above; Coil alone would be refused
-    val finalUri = resolvedUri.ifBlank { if (HubMediaResolver.isBridgeFileUrl(rawUri)) "" else rawUri }
-    val coilData: Any? = remember(finalUri, attachment.base64, memKey) {
-        val cachedFile = HubMediaResolver.cachedFile(memKey)
-        when {
-            cachedFile != null -> cachedFile
-            finalUri.startsWith("data:image/") -> {
-                try {
-                    val b64 = finalUri.substringAfter("base64,")
-                    android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
-                } catch (e: Exception) {
-                    finalUri
-                }
-            }
-            !attachment.base64.isNullOrBlank() -> {
-                try {
-                    android.util.Base64.decode(attachment.base64, android.util.Base64.DEFAULT)
-                } catch (e: Exception) {
-                    finalUri
-                }
-            }
-            finalUri.isNotBlank() -> finalUri
-            else -> null
-        }
-    }
+    val rawUri = remember(attachment) { attachmentRawUri(attachment, includeData = false) }
+    val finalUri = chatImageSource(rawUri, attachment.base64, attachment.mimeType)
+    val coilData = finalUri?.takeIf { it.isNotBlank() }
+    val memKey = remember(coilData) { if (coilData?.startsWith("data:") == true) "" else HubMediaResolver.normalizeKey(coilData.orEmpty()) }
+    val load = if (onFailed != null) remember(attachment) { ImageLoadState() } else null
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             .then(if (onImageClick == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = L.components.a11y.viewImage) {
-                when {
-                    finalUri.isNotBlank() -> onImageClick(finalUri)
-                    // image kept only as data (e.g. a reopened Claude chat)
-                    !attachment.base64.isNullOrBlank() -> onImageClick("data:${attachment.mimeType ?: "image/jpeg"};base64,${attachment.base64}")
-                }
+                coilData?.let(onImageClick)
             })
     ) {
         if (coilData != null) {
             AsyncImage(
                 model = coil.request.ImageRequest.Builder(context)
-                    .data(coilData)
+                    .chatData(coilData)
                     .memoryCacheKey(memKey.ifBlank { null }?.let { k -> sizePx?.let { "$k@$it" } ?: k })
                     .apply { sizePx?.let { size(it) } }
                     .crossfade(false)
@@ -1298,24 +1280,20 @@ internal fun UserMessageImageItem(
             )
         }
     }
-    if (load != null && onFailed != null) ImageFailureWatch(load, coilData, onFailed)
+    if (load != null && onFailed != null && finalUri != null) ImageFailureWatch(load, coilData, onFailed)
 }
 
-/** A picture's fetch for [ImageFailureWatch]: still running (nothing has failed yet), and the data Coil could not draw. */
+/** The source Coil could not draw. */
 private class ImageLoadState {
-    val fetching = mutableStateOf(true)
     val failedOn = mutableStateOf<Any?>(null)
 }
 
 /**
- * Tells [onFailed] that a picture cannot be shown, once that is sure: its fetch is over (so nothing is cancelled when
- * the caller swaps the picture out) and there is nothing to draw, or Coil could not draw [data]. An error on a path
- * still being fetched does not count: the fetch may replace it. Its own scope: the picture is not composed again when
- * the fetch ends.
+ * Called once resolution has finished. An empty source or a Coil failure means the picture cannot be shown.
  */
 @Composable
 private fun ImageFailureWatch(load: ImageLoadState, data: Any?, onFailed: () -> Unit) {
-    if (!load.fetching.value && (data == null || load.failedOn.value == data)) {
+    if (data == null || load.failedOn.value == data) {
         LaunchedEffect(Unit) { onFailed() }
     }
 }
@@ -1331,6 +1309,7 @@ private fun UserMessageImagesGrid(
     if (attachments.size == 1) {
         UserMessageImageItem(
             attachment = attachments.first(),
+            sizePx = 720,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(180.dp),
@@ -1344,6 +1323,7 @@ private fun UserMessageImagesGrid(
             for (att in attachments) {
                 UserMessageImageItem(
                     attachment = att,
+                    sizePx = 480,
                     modifier = Modifier
                         .weight(1f)
                         .height(130.dp),
@@ -1366,6 +1346,7 @@ private fun UserMessageImagesGrid(
                     for (att in row) {
                         UserMessageImageItem(
                             attachment = att,
+                            sizePx = 480,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(110.dp),

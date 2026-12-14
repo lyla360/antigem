@@ -156,6 +156,9 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
     val backend = deps.backend
     val context = LocalContext.current
     val providers by backend.providers.collectAsState()
+    val claudeSettings by deps.config.settings.collectAsState()
+    val settingsError by deps.config.settingsError.collectAsState()
+    val savingTimeout by deps.config.savingTimeout.collectAsState()
     val settingsEndpoint by backend.settingsEndpoint.collectAsState()
     val conflicts by backend.settingsConflicts.collectAsState()
     var editing by remember { mutableStateOf<ClaudeProvider?>(null) }
@@ -165,13 +168,32 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
     var restarting by remember { mutableStateOf(false) }
     val testing = remember { mutableStateMapOf<String, Boolean>() }
     val results = remember { mutableStateMapOf<String, ClaudeProviderTestResult>() }
-    LaunchedEffect(Unit) { backend.refreshProviders() }
+    LaunchedEffect(Unit) {
+        backend.refreshProviders()
+        deps.config.loadSettings()
+    }
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
 
     Text(L.claude.providers.otherAnthropicCompatibleApis, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     Text(
         L.claude.providers.openrouterKimiDeepseekZAiTheir,
         fontSize = 11.5.sp, color = muted
+    )
+    ai.antigem.ui.agents.AgentTimeoutCard(
+        seconds = deps.config.apiTimeoutSec(claudeSettings),
+        presets = listOf(0, 90, 180, 300, 900, 1800),
+        zeroLabel = L.agents.timeout.default10Min,
+        accent = ClaudeAccent,
+        subtitle = L.claude.providers.responseTimeoutHint,
+        saving = savingTimeout || (claudeSettings == null && settingsError == null),
+        onSelect = { deps.config.setApiTimeoutSec(it) },
+        modifier = Modifier.searchableSetting(
+            SettingsSection.CLAUDE_PAGE,
+            L.agents.timeout.responseTimeout,
+            hint = L.claude.providers.responseTimeoutHint,
+            keywords = "timeout api_timeout_ms wait seconds slow model",
+            page = "PROVIDERS"
+        )
     )
     // Claude Code speaks only Anthropic's API: other providers work better in OpenCode
     val oc = ai.antigem.ui.components.OpenCodeAccent
@@ -197,6 +219,7 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
                     importing = true
                     backend.importSettingsProvider { err ->
                         importing = false
+                        if (err == null) deps.config.loadSettings()
                         Toast.makeText(context, err ?: L.claude.providers.movedIntoAProvider, Toast.LENGTH_SHORT).show()
                     }
                 }) { Text(if (importing) L.claude.providers.moving else L.claude.providers.moveIntoAProvider, color = ClaudeAccent) }

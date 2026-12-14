@@ -340,7 +340,7 @@ func TestRemoveKeepsChatsAndSettings(t *testing.T) {
 	chat := filepath.Join(home, ".dsh", "sessions", "x", "session.v4.jsonl.zstd")
 	writeFile(t, chat, "chat")
 
-	if err := m.remove(&installJob{}, false); err != nil {
+	if err := m.remove(&installJob{}, false, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, gone := range []string{m.l.versionsDir(), m.l.rtDir(), m.launcherPath()} {
@@ -360,14 +360,21 @@ func TestRemoveKeepsChatsAndSettings(t *testing.T) {
 		t.Fatal("still installed")
 	}
 
-	if err := m.remove(&installJob{}, true); err != nil {
+	if err := m.remove(&installJob{}, false, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(m.l.root); !os.IsNotExist(err) {
 		t.Fatal("an empty ~/.local/share/dsh should be removed with the settings")
 	}
 	if _, err := os.Stat(chat); err != nil {
-		t.Fatal("chats must stay")
+		t.Fatal("chats must stay when deleteData is false")
+	}
+
+	if err := m.remove(&installJob{}, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".dsh")); !os.IsNotExist(err) {
+		t.Fatal("~/.dsh should be removed when deleteData is true")
 	}
 }
 
@@ -840,6 +847,44 @@ func TestCustomProviderOptions(t *testing.T) {
 	}
 }
 
+func TestResponseTimeoutRoutes(t *testing.T) {
+	pDefault := sailProvider()
+	pOverride := sailProvider()
+	pOverride.ID = "sail2"
+	pOverride.IdleTimeoutSec, pOverride.TimeoutSec = 120, 400
+	// short default (90s): sets streamIdleTimeoutMs only, leaves timeoutMs untouched
+	cfg := Config{
+		Provider:           "openrouter",
+		Keys:               map[string]string{"OPENROUTER_API_KEY": "k"},
+		ResponseTimeoutSec: 90,
+		CustomProviders:    []CustomProvider{pDefault, pOverride},
+	}
+	routes := piAiRoutes(cfg)
+	or := routes["openrouter"].(map[string]interface{})
+	if or["streamIdleTimeoutMs"] != 90000 || or["timeoutMs"] != nil {
+		t.Fatalf("openrouter 90s: %v", or)
+	}
+	sd := routes["sail"].(map[string]interface{})
+	if sd["streamIdleTimeoutMs"] != 90000 || sd["timeoutMs"] != nil {
+		t.Fatalf("custom fallback 90s: %v", sd)
+	}
+	so := routes["sail2"].(map[string]interface{})
+	if so["streamIdleTimeoutMs"] != 120000 || so["timeoutMs"] != 400000 {
+		t.Fatalf("custom override 90s: %v", so)
+	}
+	// long default (600s > 5 min): raises both streamIdleTimeoutMs and timeoutMs where unset
+	cfg.ResponseTimeoutSec = 600
+	routes = piAiRoutes(cfg)
+	or = routes["openrouter"].(map[string]interface{})
+	if or["streamIdleTimeoutMs"] != 600000 || or["timeoutMs"] != 600000 {
+		t.Fatalf("openrouter 600s: %v", or)
+	}
+	so = routes["sail2"].(map[string]interface{})
+	if so["streamIdleTimeoutMs"] != 120000 || so["timeoutMs"] != 400000 {
+		t.Fatalf("custom override 600s: %v", so)
+	}
+}
+
 func TestStartEnv(t *testing.T) {
 	local := CustomProvider{ID: "ollama", BaseURL: "http://127.0.0.1:11434/v1", Models: []CustomModel{{ID: "qwen3"}}}
 	cfg := Config{Provider: "ollama", Keys: map[string]string{customKeyEnv("sail"): "s"}, CustomProviders: []CustomProvider{sailProvider(), local}}
@@ -1270,5 +1315,29 @@ func TestPluginListCache(t *testing.T) {
 	}
 	if m.servePluginListCache(httptest.NewRecorder()) {
 		t.Fatal("served for another profile")
+	}
+}
+
+func TestMemoryTranscriptDropsToolPayloadsAndKeepsCursor(t *testing.T) {
+	home := t.TempDir()
+	m := NewManager(home, home, "")
+	id := "session-mem"
+	lines := []string{"{}"}
+	for i := 0; i < 20; i++ {
+		lines = append(lines, fmt.Sprintf(`{"type":"turn/start","seq":%d}`, i*3),
+			fmt.Sprintf(`{"type":"user/message","seq":%d,"data":{"source":{"kind":"user"},"text":"hi"}}`, i*3+1),
+			fmt.Sprintf(`{"type":"tool/result","seq":%d,"data":{"text":"%s"}}`, i*3+2, strings.Repeat("x", 4096)))
+	}
+	writeLog(t, filepath.Join(chatDir(home, id), "session.v4.jsonl.zstd"), lines, false)
+	for _, before := range []int64{-1, 42} {
+		page, err := m.readTranscript(context.Background(), id, 6, 4096, before, -1, true)
+		if err != nil || len(page.Events) != 12 || !page.HasMore || (before < 0 && page.FirstSeq != 42) || (before > 0 && page.FirstSeq != 24) {
+			t.Fatal(page, err)
+		}
+		for _, e := range page.Events {
+			if !json.Valid(e) || bytes.Contains(e, []byte("tool/result")) {
+				t.Fatal("wrong memory event")
+			}
+		}
 	}
 }

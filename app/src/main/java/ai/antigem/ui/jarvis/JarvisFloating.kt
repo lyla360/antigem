@@ -323,7 +323,9 @@ object JarvisFloating : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDi
         root.setViewTreeSavedStateRegistryOwner(this)
         root.setViewTreeOnBackPressedDispatcherOwner(this)
         root.addView(
-            ComposeView(root.context).apply { setContent(content) },
+            ComposeView(root.context).apply {
+                setContent { ai.antigem.i18n.ProvideAppLanguageDirection(content) }
+            },
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
         return root
@@ -512,6 +514,8 @@ object JarvisFloating : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDi
         val use3d by JarvisPreferences.avatar3dEnabled.state.collectAsState()
         val avTheme by JarvisPreferences.avatar3dTheme.state.collectAsState()
         val avSize by JarvisPreferences.avatar3dSize.state.collectAsState()
+        val autoFraming by JarvisPreferences.avatarAutoFraming.state.collectAsState()
+        val compName by JarvisPreferences.companionName.state.collectAsState()
         val companion by JarvisCompanionBrain.state.collectAsState()
         val lvl by level.collectAsState()
         val active = phase == Phase.LISTENING || phase == Phase.SPEAKING || phase == Phase.THINKING
@@ -529,9 +533,9 @@ object JarvisFloating : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDi
             Modifier.onSizeChanged(onSize).padding(4.dp).size(orbDp)
                 // the window takes raw touches (OrbFrame): TalkBack gets a name, its state and the same actions, and
                 // "Hide Jarvis" for what dragging onto the ✕ does (remembered: this recomposes with the voice level)
-                .then(remember(attention, activeTasks, phase) {
+                .then(remember(attention, activeTasks, phase, compName) {
                     Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = L.common.jarvis
+                        contentDescription = compName.trim().ifEmpty { L.common.jarvis }
                         if (attention) stateDescription = L.jarvis.overlay.needsYourAttention
                         else if (activeTasks > 0) stateDescription = L.jarvis.overlay.tasksRunning(activeTasks)
                         role = Role.Button
@@ -543,12 +547,17 @@ object JarvisFloating : LifecycleOwner, SavedStateRegistryOwner, OnBackPressedDi
             contentAlignment = Alignment.Center
         ) {
             if (use3d) {
+                val orbShape = if (autoFraming && !ai.antigem.ui.avatar3d.isWorkingPose(companion.pose)) {
+                    CircleShape
+                } else {
+                    RoundedCornerShape(22.dp)
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(orbShape)
                         .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.18f), Color(0x88080D18))))
-                        .border(1.2.dp, tint.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                        .border(1.2.dp, tint.copy(alpha = 0.55f), orbShape)
                 ) {
                     Jarvis3DAvatarView(
                         pose = companion.pose,

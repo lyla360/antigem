@@ -233,6 +233,12 @@ object JarvisPreferences {
     val floatingHidden = pref("floating_hidden", false)
     /** 2D/3D Companion Avatar & resizable floating chat window (default on). */
     val avatar3dEnabled = pref("avatar3d_enabled", true)
+    /** Companion display & voice persona name (default "ياسمين", customizable in Jarvis Settings). */
+    val companionName = pref("companion_name", "ياسمين")
+    /** Companion Avatar rendering style: "anime2d" (Talking 2D Anime), "3d" (Interactive 3D WebGL), "custom" (Gallery pictures). */
+    val avatarStyle = pref("avatar_style", "anime2d")
+    /** Adaptive framing: close-up head portrait while talking/idle, upper half-body on PC while working. */
+    val avatarAutoFraming = pref("avatar_auto_framing", true)
     /** Companion Avatar theme: "cyan", "violet", "emerald", "gold". */
     val avatar3dTheme = pref("avatar3d_theme", "cyan")
     /** Companion Avatar size: "small", "normal", "large". */

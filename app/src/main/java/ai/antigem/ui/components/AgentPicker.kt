@@ -2,6 +2,7 @@ package ai.antigem.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.i18n.L
+import ai.antigem.ui.jarvis.Cyan
+import ai.antigem.ui.jarvis.JarvisBotIcon
 
 val ClaudeAccent = Color(0xFFD97757)
 
@@ -76,10 +80,10 @@ fun AgentKind.accent(): Color = when (this) {
 }
 
 /**
- * Picker for the agent of a new chat: a row of round badges (the agent's letters in its color, its name below, a ring
- * on the chosen one). Shows only [agents] (the enabled ones) and nothing when there is a single one; [statusColors]
- * adds each agent's status dot and [statusLabels] its status for TalkBack ("Codex, Not installed"). More agents than
- * fit the width scroll sideways.
+ * Picker for the agent of a new chat: a row of round badges (the agent's logo, its name below, a ring
+ * on the chosen one). [statusColors] adds each agent's status dot and [statusLabels] its status for TalkBack.
+ * [onNewJarvisChat] adds a Jarvis button at the end. The row appears when there are at least two agent choices
+ * or a Jarvis button. All badges scroll together when the row exceeds the available width.
  */
 @Composable
 fun AgentPicker(
@@ -88,20 +92,24 @@ fun AgentPicker(
     modifier: Modifier = Modifier,
     agents: Collection<AgentKind> = AgentKind.entries,
     statusColors: Map<AgentKind, Color> = emptyMap(),
-    statusLabels: Map<AgentKind, String> = emptyMap()
+    statusLabels: Map<AgentKind, String> = emptyMap(),
+    onNewJarvisChat: (() -> Unit)? = null,
+    teamsSelected: Boolean = false,
+    onOpenTeams: (() -> Unit)? = null
 ) {
-    if (agents.size < 2) return
+    if (agents.size < 2 && onNewJarvisChat == null && onOpenTeams == null) return
+    val visibleAgents = AgentKind.entries.filter { it in agents }
+    val itemCount = visibleAgents.size + (if (onNewJarvisChat != null) 1 else 0) + (if (onOpenTeams != null) 1 else 0)
     Row(
-        // the whole width, the badges centered in it: a sideways drag bounces them (like Settings' lists), also when
-        // they all fit, and slides them within the full width instead of cutting them at the row's own edges
         modifier = modifier
             .fillMaxWidth()
             .bouncyHorizontalScroll(rememberScrollState())
+            .padding(horizontal = 2.dp)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(if (itemCount >= 6) 2.dp else 6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.Top
     ) {
-        AgentKind.entries.filter { it in agents }.forEach { agent ->
+        visibleAgents.forEach { agent ->
             AgentBadge(
                 agent = agent,
                 isSelected = agent == selected,
@@ -109,6 +117,34 @@ fun AgentPicker(
                 statusLabel = statusLabels[agent],
                 onClick = { onSelect(agent) }
             )
+        }
+        if (onNewJarvisChat != null) {
+            val description = L.drawer.chatHistoryDrawer.newJarvisChat
+            ChatPickerBadge(
+                label = L.common.jarvis,
+                background = Cyan.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = onNewJarvisChat)
+                    .semantics { contentDescription = description }
+            ) {
+                JarvisBotIcon(28.dp)
+            }
+        }
+        if (onOpenTeams != null) {
+            val teamsAccent = ai.antigem.ui.teams.TeamsAccent
+            val teamsBg = teamsAccent.copy(alpha = if (teamsSelected) 0.22f else 0.14f)
+                .compositeOver(MaterialTheme.colorScheme.surface)
+            val description = L.common.teams
+            ChatPickerBadge(
+                label = L.common.teams,
+                background = teamsBg,
+                selectionColor = teamsAccent.takeIf { teamsSelected },
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = onOpenTeams)
+                    .semantics { contentDescription = description }
+            ) {
+                ai.antigem.ui.teams.TeamsEmblemIcon(26.dp, teamsAccent)
+            }
         }
     }
 }
@@ -133,16 +169,6 @@ val CenteredAbovePinnedLast: Arrangement.Vertical = object : Arrangement.Vertica
     }
 }
 
-/** The letters on an agent's badge; On-device has a phone instead (no brand name to shorten). */
-private fun AgentKind.badgeLetters(): String? = when (this) {
-    AgentKind.AGY -> "AGY"
-    AgentKind.CLAUDE -> "CC"
-    AgentKind.OPENCODE -> "OC"
-    AgentKind.CODEX -> "CX"
-    AgentKind.LOCAL -> null
-    AgentKind.DSH -> "DS"
-}
-
 @Composable
 private fun AgentBadge(
     agent: AgentKind,
@@ -152,16 +178,51 @@ private fun AgentBadge(
     onClick: () -> Unit
 ) {
     val accent = agent.accent()
+    val badgeColor = when {
+        agent == AgentKind.LOCAL -> if (isSelected) accent else accent.copy(alpha = 0.14f)
+        else -> accent.copy(alpha = if (isSelected) 0.22f else 0.14f)
+            .compositeOver(MaterialTheme.colorScheme.surface)
+    }
     val name = agent.label()
+    val badgeLabel = when (agent) {
+        AgentKind.CLAUDE -> L.common.claude
+        AgentKind.DSH -> "DeepSeek"
+        else -> name
+    }
     val description = if (statusLabel.isNullOrBlank()) name else "$name, $statusLabel"
+    ChatPickerBadge(
+        label = badgeLabel,
+        background = badgeColor,
+        selectionColor = accent.takeIf { isSelected },
+        statusColor = statusColor,
+        modifier = Modifier
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = description }
+    ) {
+        if (agent == AgentKind.LOCAL) {
+            Icon(Icons.Outlined.PhoneAndroid, null, tint = if (isSelected) Color.White else accent, modifier = Modifier.size(20.dp))
+        } else {
+            AgentLogo(agent, Modifier.size(28.dp), background = badgeColor)
+        }
+    }
+}
+
+@Composable
+private fun ChatPickerBadge(
+    label: String,
+    background: Color,
+    modifier: Modifier,
+    selectionColor: Color? = null,
+    statusColor: Color? = null,
+    icon: @Composable () -> Unit
+) {
+    val isSelected = selectionColor != null
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(58.dp)
             .clip(RoundedCornerShape(12.dp))
-            // selectable: TalkBack says which agent is chosen (same tap and ripple as clickable)
-            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
-            .semantics { contentDescription = description }
+            .then(modifier)
             .padding(vertical = 4.dp)
     ) {
         // the ring around the chosen agent, 2dp off its circle
@@ -170,7 +231,7 @@ private fun AgentBadge(
             modifier = Modifier
                 .size(52.dp)
                 .clearAndSetSemantics {}
-                .then(if (isSelected) Modifier.border(2.dp, accent, CircleShape) else Modifier)
+                .then(if (selectionColor != null) Modifier.border(2.dp, selectionColor, CircleShape) else Modifier)
         ) {
             Box(Modifier.size(44.dp)) {
                 Box(
@@ -178,15 +239,9 @@ private fun AgentBadge(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(if (isSelected) accent else accent.copy(alpha = 0.14f))
+                        .background(background)
                 ) {
-                    val letters = agent.badgeLetters()
-                    val tint = if (isSelected) Color.White else accent
-                    if (letters != null) {
-                        Text(text = letters, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = tint, maxLines = 1)
-                    } else {
-                        Icon(imageVector = Icons.Outlined.PhoneAndroid, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-                    }
+                    icon()
                 }
                 statusColor?.let { dot ->
                     // the dot sits on the circle's edge, cut out of it by a ring of the page's color
@@ -205,7 +260,7 @@ private fun AgentBadge(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = name,
+            text = label,
             fontSize = 10.5.sp,
             lineHeight = 12.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,

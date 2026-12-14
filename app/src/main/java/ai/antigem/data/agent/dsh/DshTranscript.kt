@@ -257,24 +257,26 @@ class DshTranscript(var sessionId: String = "") {
 
     // ------------------------------------------------------------------ facts
 
-    /** "provider/model" the chat last ran on (or was switched to), or null. */
-    fun lastModel(): String? {
+    internal data class ModelSelection(val modelId: String, val effort: String = "")
+
+    /** A recent explicit selection wins, then the persisted choice, then the last model that answered. */
+    internal fun modelSelection(persisted: ModelSelection?): ModelSelection? {
+        var lastUsedModel: String? = null
         for (ev in events.descendingMap().values) {
             val d = ev.o("data")
             when (ev.str("type")) {
-                "model/selection" -> return DshPreferences.join(d.str("provider"), d.str("model")).ifBlank { null }
-                "assistant/message" -> {
+                "model/selection" -> {
+                    val model = DshPreferences.join(d.str("provider"), d.str("model"))
+                    if (model.isNotBlank()) return ModelSelection(model, d.str("reasoningEffort").orEmpty())
+                }
+                "assistant/message" -> if (lastUsedModel == null && persisted == null) {
                     val src = d.o("message").o("source")
-                    return DshPreferences.join(src.str("provider"), src.str("model")).ifBlank { null }
+                    lastUsedModel = DshPreferences.join(src.str("provider"), src.str("model")).ifBlank { null }
                 }
             }
         }
-        return null
+        return persisted ?: lastUsedModel?.let { ModelSelection(it) }
     }
-
-    /** Reasoning effort of the newest model switch, or null. */
-    fun lastEffort(): String? =
-        events.descendingMap().values.firstOrNull { it.str("type") == "model/selection" }?.o("data").str("reasoningEffort")
 
     /** Plan mode as the newest `plan/mode` event says, or null when the chat never switched it. */
     fun planMode(): Boolean? =

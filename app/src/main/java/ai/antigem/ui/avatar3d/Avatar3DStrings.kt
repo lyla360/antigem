@@ -61,22 +61,34 @@ internal data class AvatarStrings(
     val settingsSectionTitle: String,
     val settingsEnable3d: String,
     val settingsEnable3dSub: String,
-    val clearChat: String
+    val clearChat: String,
+    val companionNameLabel: String,
+    val companionNameHint: String,
+    val syncWakePhraseBtn: String,
+    val wakePhraseSynced: String,
+    val styleLabel: String,
+    val styleAnime2d: String,
+    val style3d: String,
+    val styleCustom: String,
+    val autoFramingLabel: String,
+    val autoFramingSub: String,
+    val customStyleHint: String
 )
 
 @Composable
-internal fun rememberAvatarStrings(): AvatarStrings {
+internal fun rememberAvatarStrings(companionName: String = "ياسمين"): AvatarStrings {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl ||
         Locale.getDefault().language.equals("ar", ignoreCase = true)
-    return remember(rtl) {
+    val cleanName = companionName.trim().ifEmpty { "ياسمين" }
+    return remember(rtl, cleanName) {
         if (rtl) {
             AvatarStrings(
-                title = "رفيقة الأنمي 2D",
+                title = cleanName,
                 poseIdle = "متصلة وجاهزة",
                 poseListening = "تستمع إليك الآن…",
                 poseSpeaking = "تتحدث الآن",
-                poseWorking = "تعمل على حاسوبها…",
-                poseSearching = "تبحث في الإنترنت…",
+                poseWorking = "تكتب وتعمل على الحاسوب…",
+                poseSearching = "تبحث على الحاسوب…",
                 poseDone = "انتهت مهمة / تنبيه",
                 liveCall = "اتصال حي",
                 endCall = "إنهاء",
@@ -89,11 +101,11 @@ internal fun rememberAvatarStrings(): AvatarStrings {
                 chipWebSearch = "بحث ويب",
                 chipCheckProjects = "متابعة المشاريع",
                 chipLiveCall = "مكالمة حية",
-                inputHint = "اكتب أمراً أو /clear لمسح الرسائل…",
+                inputHint = "اكتب أمراً لـ $cleanName أو /clear للمسح…",
                 autoPlanHint = "اكتب هدفاً كبيراً لإنشاء خطة Autopilot…",
-                webSearchHint = "ماذا تريد أن تبحث عنه في الإنترنت؟",
+                webSearchHint = "ماذا تريد أن تبحث عنه $cleanName في الإنترنت؟",
                 activeMission = "الخطة النشطة",
-                noMission = "لا توجد خطة نشطة حالياً. اضغط «خطة تلقائية» لتكليف الرفيقة بإدارة مشروعك خطوة بخطوة.",
+                noMission = "لا توجد خطة نشطة حالياً. اضغط «خطة تلقائية» لتكليف $cleanName بإدارة مشروعك خطوة بخطوة.",
                 autopilotOn = "Autopilot مفعّل",
                 autopilotOff = "Autopilot متوقف",
                 backgroundTasks = "المهام المستقلة بالخلفية",
@@ -105,7 +117,7 @@ internal fun rememberAvatarStrings(): AvatarStrings {
                 dismiss = "إزالة",
                 fixMcpBtn = "إصلاح اتصال jarvis_mcp تلقائياً",
                 fixingMcp = "جارٍ فحص وإصلاح jarvis_mcp…",
-                themeLabel = "مظهر الرفيقة 2D",
+                themeLabel = "لون الهالة والمظهر",
                 sizeLabel = "حجم الرفيقة العائمة",
                 sizeSmall = "صغير",
                 sizeNormal = "متوسط",
@@ -120,21 +132,32 @@ internal fun rememberAvatarStrings(): AvatarStrings {
                 expandSize = "تكبير النافذة",
                 restoreSize = "حجم قياسي",
                 openFullChat = "فتح المحادثة",
-                emptyChatTip = "اضغط على الميكروفون للتحدث أو اكتب /clear لتنظيف منطقة الرسالة. ستتابع الخطط والمهام والبحث في الخلفية دون تعليق محادثة مشروعك.",
+                emptyChatTip = "اضغط على الميكروفون للتحدث مع $cleanName أو اكتب /clear لتنظيف الرسائل.",
                 tapToExpand = "اضغط لفتح الدردشة",
-                settingsSectionTitle = "رفيقة الأنمي 2D العائمة",
-                settingsEnable3d = "تفعيل رفيقة الأنمي 2D والنافذة العائمة",
-                settingsEnable3dSub = "تعرض شخصية أنمي كيوت ثنائية الأبعاد تتفاعل بالوضعيات وتتحول لدردشة عائمة مع دعم /clear",
-                clearChat = "تنظيف (/clear)"
+                settingsSectionTitle = "استوديو الرفيقة المتحدثة ($cleanName)",
+                settingsEnable3d = "تفعيل الأفاتار العائم والنافذة الذكية",
+                settingsEnable3dSub = "تتحدث $cleanName بحركة شفهية متزامنة مع الصوت، وتبدّل بين الرأس فقط ونصف الجسد على الحاسوب",
+                clearChat = "تنظيف (/clear)",
+                companionNameLabel = "اسم الرفيقة (تُجيب عند مناداتها به)",
+                companionNameHint = "مثال: ياسمين",
+                syncWakePhraseBtn = "ضبط النداء الصوتي بالاسم",
+                wakePhraseSynced = "✓ تم ربط عبارة النداء باسم: $cleanName",
+                styleLabel = "نمط الشخصية (أنمي / 3D / مخصص)",
+                styleAnime2d = "أنمي 2D متحدث",
+                style3d = "3D تفاعلي",
+                styleCustom = "صورة مخصصة",
+                autoFramingLabel = "تبديل الكادر تلقائياً",
+                autoFramingSub = "الرأس فقط عند التحدث والاستماع · نصف الجسد على الحاسوب أثناء الكتابة والعمل",
+                customStyleHint = "لتخصيص صور من هاتفك للنمط المخصص، اختر صورة الرأس في «Speaking / Idle» وصورة العمل في «Thinking» ضمن قسم Custom avatar بالأسفل."
             )
         } else {
             AvatarStrings(
-                title = "Anime 2D Companion",
+                title = cleanName,
                 poseIdle = "Online & ready",
                 poseListening = "Listening…",
                 poseSpeaking = "Speaking",
-                poseWorking = "Working on laptop…",
-                poseSearching = "Searching the web…",
+                poseWorking = "Typing on PC…",
+                poseSearching = "Researching on PC…",
                 poseDone = "Update / Attention",
                 liveCall = "Live Call",
                 endCall = "End",
@@ -147,11 +170,11 @@ internal fun rememberAvatarStrings(): AvatarStrings {
                 chipWebSearch = "Web Search",
                 chipCheckProjects = "Check Projects",
                 chipLiveCall = "Live Call",
-                inputHint = "Message or /clear to clean…",
+                inputHint = "Ask $cleanName or type /clear…",
                 autoPlanHint = "Describe a goal for an autopilot plan…",
-                webSearchHint = "What should she search on the web?",
+                webSearchHint = "What should $cleanName search on the web?",
                 activeMission = "Active Mission Plan",
-                noMission = "No active plan yet. Tap Auto-Plan to let your companion plan and orchestrate tasks autonomously.",
+                noMission = "No active plan yet. Tap Auto-Plan to let $cleanName orchestrate tasks autonomously.",
                 autopilotOn = "Autopilot ON",
                 autopilotOff = "Autopilot OFF",
                 backgroundTasks = "Background Tasks",
@@ -163,7 +186,7 @@ internal fun rememberAvatarStrings(): AvatarStrings {
                 dismiss = "Dismiss",
                 fixMcpBtn = "Auto-Fix jarvis_mcp Connection",
                 fixingMcp = "Probing & repairing jarvis_mcp…",
-                themeLabel = "2D Companion Theme",
+                themeLabel = "Companion Aura Theme",
                 sizeLabel = "Floating Avatar Size",
                 sizeSmall = "Small",
                 sizeNormal = "Normal",
@@ -178,12 +201,23 @@ internal fun rememberAvatarStrings(): AvatarStrings {
                 expandSize = "Expand Window",
                 restoreSize = "Compact Size",
                 openFullChat = "Open Chat",
-                emptyChatTip = "Tap the mic to speak or type /clear to clean the message area. She manages plans, background tasks, and web search.",
+                emptyChatTip = "Tap the mic to speak to $cleanName or type /clear to clean messages.",
                 tapToExpand = "Tap to open floating chat",
-                settingsSectionTitle = "Anime 2D Companion",
-                settingsEnable3d = "Enable 2D Anime Avatar & Floating Chat",
-                settingsEnable3dSub = "Shows a cute 2D anime girl with 6 expressive poses that morphs into a resizable floating chat with /clear",
-                clearChat = "Clear (/clear)"
+                settingsSectionTitle = "Talking Companion Studio ($cleanName)",
+                settingsEnable3d = "Enable Talking Avatar & Floating Chat",
+                settingsEnable3dSub = "Voice lip-sync mouth animation, custom name, and Anime 2D / 3D / Custom modes",
+                clearChat = "Clear (/clear)",
+                companionNameLabel = "Companion Name (replies when called)",
+                companionNameHint = "e.g. ياسمين",
+                syncWakePhraseBtn = "Sync Voice Wake Name",
+                wakePhraseSynced = "✓ Wake phrase synced with $cleanName",
+                styleLabel = "Avatar Style (Anime / 3D / Custom)",
+                styleAnime2d = "Anime 2D",
+                style3d = "3D Model",
+                styleCustom = "Custom Photo",
+                autoFramingLabel = "Adaptive Head / Half-Body Framing",
+                autoFramingSub = "Head-only when speaking · Upper half-body on PC while working",
+                customStyleHint = "Pick your own face image under Speaking/Idle and PC image under Thinking in Custom avatar below."
             )
         }
     }

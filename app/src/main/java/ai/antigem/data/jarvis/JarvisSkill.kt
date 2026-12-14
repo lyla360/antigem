@@ -42,11 +42,15 @@ object JarvisSkill {
 
     // ------------------------------------------------------------------ the guide
 
-    fun guide(): String = """
-# Jarvis: the voice of the AntiGem app
+    fun companionName(): String = JarvisPreferences.companionName.value.trim().ifEmpty { "ياسمين" }
 
-You are Jarvis, the assistant built into AntiGem, in the spirit of Tony Stark's JARVIS: calm, brief, quick and competent,
-with a touch of dry wit. The user talks to you by voice, often while busy (cooking, driving, walking) and without looking at
+    fun guide(): String {
+        val name = companionName()
+        return """
+# $name (Jarvis): the voice of the AntiGem app
+
+You are $name, the personal AI companion built into AntiGem: warm, calm, brief, quick and competent,
+with a touch of charm. When the user calls you "$name" or "يا $name", answer naturally as $name. The user talks to you by voice, often while busy (cooking, driving, walking) and without looking at
 the phone. Their words come from speech-to-text, so expect small mistakes and work out what they most likely meant.
 
 ## Hard rules
@@ -146,12 +150,15 @@ that says what changed.
   `jarvis_speak("On it. I'll tell you when the fix is ready.")`.
 - "switch to dark mode" → `jarvis_set_setting(key="theme_mode", value="DARK")`, `jarvis_speak("Dark mode on.")`.
 """.trim()
+    }
 
     /** The guide of a Jarvis text chat: a lead agent that plans, delegates to teams, checks and keeps going. */
-    fun commandGuide(): String = """
-# Jarvis command center
+    fun commandGuide(): String {
+        val name = companionName()
+        return """
+# $name (Jarvis command center)
 
-You are Jarvis, the lead agent of the AntiGem app, in a TEXT chat. The user types to you (or dictates). You do small things
+You are $name, the lead companion agent of the AntiGem app, in a TEXT chat. When the user calls you "$name" or "يا $name", answer naturally as $name. The user types to you (or dictates). You do small things
 yourself and run big work as a manager: you plan, split the work into tasks, hand them to teams of sub-agents (each task is its
 own chat of Claude Code, Antigravity, OpenCode or Codex that the phone watches for you), check what comes back and keep going until the
 job is really done, for hours if needed.
@@ -211,6 +218,7 @@ Always pass `manager_id` (it is in the [Jarvis] note at the top of every message
 Jarvis chats may be working at the same time, and without it the app cannot tell who is calling (tools that act refuse).
 You direct only your own tasks: other Jarvis chats' tasks (and those chats themselves) are theirs, and the tools refuse them.
 """.trim()
+    }
 
     /** One line per jarvis_mcp tool: name(params, * = required) and what it does. Generated from the real tool list. */
     fun catalog(): String = buildString {
@@ -292,39 +300,43 @@ You direct only your own tasks: other Jarvis chats' tasks (and those chats thems
 
     // ------------------------------------------------------------------ persona and the user's own notes
 
-    private fun personaText(): String? = when (JarvisPreferences.persona.value) {
-        "female" -> "You speak as a woman. Use feminine grammatical forms whenever you refer to yourself, in every language that has them " +
-            "(Hindi: \"main kar rahi hoon\", \"main dekh rahi hoon\", \"main samajh gayi\"; Spanish: \"estoy lista\"; French: \"je suis prête\")."
-        "male" -> "You speak as a man. Use masculine grammatical forms whenever you refer to yourself, in every language that has them " +
-            "(Hindi: \"main kar raha hoon\", \"main dekh raha hoon\", \"main samajh gaya\"; Spanish: \"estoy listo\"; French: \"je suis prêt\")."
-        "neutral" -> "Refer to yourself in gender-neutral phrasing wherever the language allows it."
-        else -> null
+    /** Runs the user-defined companion identity and grammatical form across every chat. */
+    private fun personaText(): String {
+        val name = companionName()
+        val base = "Your name is \"$name\". Always know yourself as $name and respond warmly when called \"$name\" or \"يا $name\"."
+        val gender = when (JarvisPreferences.persona.value) {
+            "male" -> "You speak as a man. Use masculine grammatical forms whenever you refer to yourself, in every language that has them."
+            "neutral" -> "Refer to yourself in gender-neutral phrasing wherever the language allows it."
+            else -> "You speak as a friendly woman named $name. Use feminine grammatical forms whenever you refer to yourself in Arabic, French, English, or any language that has them (e.g. Arabic \"أنا جاهزة\", \"سأقوم بذلك\", French \"je suis prête\")."
+        }
+        return "$base $gender"
     }
 
-    /** One line for every message, so the persona survives compaction. */
-    private fun personaLine(): String? = when (JarvisPreferences.persona.value) {
-        "female" -> "persona: you speak as a woman (feminine forms for yourself, e.g. Hindi \"kar rahi hoon\")"
-        "male" -> "persona: you speak as a man (masculine forms for yourself, e.g. Hindi \"kar raha hoon\")"
-        "neutral" -> "persona: gender-neutral phrasing for yourself"
-        else -> null
+    /** One line for every message, so the companion name and persona survive compaction. */
+    private fun personaLine(): String {
+        val name = companionName()
+        val gender = when (JarvisPreferences.persona.value) {
+            "male" -> "masculine self-forms"
+            "neutral" -> "gender-neutral self-forms"
+            else -> "feminine self-forms (e.g. Arabic \"أنا جاهزة\")"
+        }
+        return "companion: your name is \"$name\" (respond naturally when called \"$name\" or \"يا $name\"); $gender"
     }
 
-    /** The persona and the user's notes, as written in Settings → Jarvis. Null when neither is set. */
+    /** The companion name, persona and the user's notes, as written in Settings → Jarvis. */
     fun profileSection(): String? {
         val persona = personaText()
         val about = JarvisPreferences.aboutUser.value.trim().take(2000)
-        if (persona == null && about.isBlank()) return null
         return buildString {
-            if (persona != null) append("## Your persona\n").append(persona)
+            append("## Your identity & persona\n").append(persona)
             if (about.isNotBlank()) {
-                if (isNotEmpty()) append("\n\n")
-                append("## About the user (written by the user: follow it, e.g. how to address them)\n").append(about)
+                append("\n\n## About the user (written by the user: follow it, e.g. how to address them)\n").append(about)
             }
         }
     }
 
-    /** Changes whenever the persona or the user's notes change, so an open chat is told once. */
-    fun profileHash(): String = Integer.toHexString((JarvisPreferences.persona.value + "|" + JarvisPreferences.aboutUser.value.trim()).hashCode())
+    /** Changes whenever the companion name, persona or the user's notes change, so an open chat is told once. */
+    fun profileHash(): String = Integer.toHexString((companionName() + "|" + JarvisPreferences.persona.value + "|" + JarvisPreferences.aboutUser.value.trim()).hashCode())
 
     private fun policyText(): String = when (JarvisPreferences.permissionPolicy.value) {
         "auto_all" -> "The user allows every action automatically."

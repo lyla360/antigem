@@ -321,12 +321,12 @@ internal fun AgentsStep(selected: Set<AgentKind>, onSelect: (Set<AgentKind>) -> 
     SetupPage(
         icon = null,
         hero = {
-            HeroCircle(MaterialTheme.colorScheme.primary) {
-                // one mark per agent, two by two
-                Box(Modifier.size(52.dp)) {
-                    val corners = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)
-                    AgentKind.entries.take(corners.size).forEachIndexed { i, agent ->
-                        AgentMark(agent, size = 28.dp, modifier = Modifier.align(corners[i]))
+            HeroCircle(MaterialTheme.colorScheme.primary, size = 84) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AgentKind.entries.filter { it != AgentKind.LOCAL }.chunked(3).forEach { agents ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            agents.forEach { AgentMark(it, size = 22.dp) }
+                        }
                     }
                 }
             }

@@ -63,8 +63,12 @@ object JarvisAvatar {
         if (dir != null) return
         dir = File(context.applicationContext.filesDir, "jarvis_avatar")
         scope.launch {
-            combine(JarvisPreferences.avatarEnabled.state, _version) { on, _ -> on }.collectLatest { on ->
-                _shown.value = if (on) Images(loadAll()).takeIf { !it.isEmpty } else null
+            combine(
+                JarvisPreferences.avatarEnabled.state,
+                JarvisPreferences.avatarStyle.state,
+                _version
+            ) { on, style, _ -> on || style == "custom" }.collectLatest { active ->
+                _shown.value = if (active) Images(loadAll()).takeIf { !it.isEmpty } else null
             }
         }
     }
