@@ -190,11 +190,10 @@ fun MessageBubble(
                     val userText: @Composable () -> Unit = {
                         Text(
                             text = message.content,
-                            style = ChatType.user,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = LocalTextStyle.current.copy(
+                            style = ChatType.user.copy(
                                 textDirection = if (isUserRtl) TextDirection.Rtl else TextDirection.ContentOrLtr
                             ),
+                            color = MaterialTheme.colorScheme.onSurface,
                             onTextLayout = { userFeed?.onTextLayout?.invoke(it) },
                             modifier = userFeed?.modifier ?: Modifier
                         )

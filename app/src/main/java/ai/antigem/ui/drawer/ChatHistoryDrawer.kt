@@ -564,40 +564,6 @@ internal fun ChatHistoryDrawer(
             onSelectConversation = openChat, onDismiss = { showFullSearchDialog = false }
         )
     }
-    // the theme's wallpaper in the sidebar too (TEST, see ThemeExtras): drawn behind a see-through sheet, cut to its
-    // shape. The pages' shared picture (the left part of the same full-screen wallpaper), not one of its own.
-    val sidebarWallpaper = ai.antigem.theme.hasThemeWallpaper()
-    ModalDrawerSheet(
-        modifier = modifier
-            .fillMaxWidth(0.82f)
-            .then(if (sidebarWallpaper) Modifier.clip(DrawerDefaults.shape).pageWallpaper() else Modifier),
-        drawerContainerColor = if (sidebarWallpaper) Color.Transparent else MaterialTheme.colorScheme.surface,
-        drawerTonalElevation = 0.dp,
-        windowInsets = DrawerDefaults.windowInsets.union(WindowInsets.ime)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                // top 6dp (+2dp on the row, +18dp half the 36dp row) centers the header 26dp under the status bar,
-                // the same line as the chat's 52dp top bar title and icons
-                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 6.dp)
-        ) {
-            // ---------------- header: title on the left; exit, new chat and the ⋮ menu on the right ----------------
-            // (search, workspace grouping and the archive are in the ⋮ menu)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 2.dp, top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = L.drawer.chatHistoryDrawer.sessions,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
 
     val noChats = count == 0 && ready
     val showStatusRow = noChats && isOpen
