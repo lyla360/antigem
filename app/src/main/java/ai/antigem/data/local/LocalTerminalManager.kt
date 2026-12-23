@@ -3,6 +3,7 @@ package ai.antigem.data.local
 import android.content.Context
 import android.system.Os
 import android.util.Log
+import ai.antigem.BuildConfig
 import ai.antigem.data.preferences.AuthPreferences
 import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.Session
@@ -19,8 +20,10 @@ import java.io.OutputStream
 import ai.antigem.i18n.L
 
 /** PATH for SSH sessions; also finds the tools of AntiGem or Termux when the host is an Android phone. */
-const val UNIVERSAL_SSH_PATH =
-    "export PATH=\"\$HOME/.local/bin:\$HOME/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/data/data/ai.antigem/files/usr/bin:/data/data/com.termux/files/usr/bin:\$PATH\"; "
+val UNIVERSAL_SSH_PATH =
+    "export PATH=\"\$HOME/.local/bin:\$HOME/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" +
+        linkedSetOf(BuildConfig.APPLICATION_ID, "ai.antigem", "com.termux").joinToString(":") { "/data/data/$it/files/usr/bin" } +
+        ":\$PATH\"; "
 
 /**
  * `ls`'s colors in the terminal: its own defaults, except that folders writable by everyone (777, e.g. made over adb)
@@ -98,7 +101,9 @@ class LocalPtySession(
     /** Arguments for /system/bin/sh as they are (the Ubuntu chroot's bridge-log view); null: the normal shell. */
     val rawShellArgs: Array<String>? = null,
     /** The runtime already prepared off the main thread for this session, if any. */
-    preparedForChroot: Boolean? = null
+    preparedForChroot: Boolean? = null,
+    /** A new Termux installation must never run pkg in the previously selected Ubuntu runtime. */
+    private val forceTermux: Boolean = false
 ) : TerminalSessionClient {
     private val TAG = "AntiGemTerminal"
 
@@ -151,6 +156,7 @@ class LocalPtySession(
         internal fun prepareRuntime(context: Context, termux: Boolean) {
             LocalEnvironmentManager.ensureZshDefaults(context)
             if (!termux) return
+            LocalEnvironmentManager.ensureTermuxLoginPaths(context)
             LocalEnvironmentManager.ensureGlibcEnvironment(context)
             LocalEnvironmentManager.ensureClaudeWrapper(context)
             LocalEnvironmentManager.ensureOpenCodeWrapper(context)
@@ -165,7 +171,7 @@ class LocalPtySession(
             TAG,
             "[$id] Initializing session: name=$name, isSsh=$isSsh, winIdx=$tmuxWindowIndex, paneId=$initialPaneId, dir=$workingDirectory"
         )
-        val isChroot = !isSsh && (rawShellArgs != null || ai.antigem.data.local.chroot.ChrootManager.isActive(context))
+        val isChroot = !forceTermux && !isSsh && (rawShellArgs != null || ai.antigem.data.local.chroot.ChrootManager.isActive(context))
         if (isSsh || preparedForChroot != isChroot) prepareRuntime(context, termux = !isSsh && !isChroot)
         if (isSsh) {
             val safeCwd = context.filesDir.absolutePath
@@ -224,18 +230,17 @@ class LocalPtySession(
                     terminalSession.updateSize(safeCols, safeRows)
                 } catch (_: Exception) {}
             } else {
-                val prefix = LocalEnvironmentManager.getPrefixDir(context)
-                val bin = LocalEnvironmentManager.getBinDir(context)
-                val lib = LocalEnvironmentManager.getLibDir(context)
-                val home = LocalEnvironmentManager.getHomeDir(context)
-                val tmp = LocalEnvironmentManager.getTmpDir(context)
+                val paths = LocalEnvironmentManager.termuxShellPaths(context)
+                val bin = File(paths.getValue("PREFIX"), "bin")
+                val home = paths.getValue("HOME")
 
                 val loginShellBinaries = arrayOf("login", "bash", "zsh", "fish", "sh")
 
                 val shellBinary = when {
                     forceShell != null && File(bin, forceShell).exists() && File(bin, forceShell).canExecute() -> File(bin, forceShell).absolutePath
                     forceShell != null && File(bin, forceShell).exists() -> File(bin, forceShell).absolutePath
-                    forceShell != null && File(forceShell).exists() -> File(forceShell).absolutePath
+                    forceShell != null && File(forceShell).exists() ->
+                        LocalEnvironmentManager.normalizeTermuxPath(context, File(forceShell).absolutePath)
                     else -> {
                         var found: String? = null
                         for (name in loginShellBinaries) {
@@ -265,10 +270,7 @@ class LocalPtySession(
                     }
                 } catch (_: Exception) {}
 
-                envMap["PREFIX"] = prefix.absolutePath
-                envMap["HOME"] = home.absolutePath
-                envMap["PATH"] = "${home.absolutePath}/.local/bin:${bin.absolutePath}:${bin.absolutePath}/applets:/system/bin:/system/xbin"
-                envMap["TMPDIR"] = tmp.absolutePath
+                envMap.putAll(paths)
                 envMap["TERM"] = "xterm-256color"
                 envMap["COLORTERM"] = "truecolor"
                 if (envMap["LS_COLORS"].isNullOrEmpty()) envMap["LS_COLORS"] = TERMINAL_LS_COLORS
@@ -290,9 +292,13 @@ class LocalPtySession(
 
                 val isLoginShell = shellBinary != "/system/bin/sh"
                 val processName = (if (isLoginShell) "-" else "") + File(shellBinary).name
-                val cwd = if (File(workingDirectory).exists()) workingDirectory else home.absolutePath
+                val requestedCwd = LocalEnvironmentManager.normalizeTermuxPath(context, workingDirectory)
+                val cwd = if (File(requestedCwd).exists()) requestedCwd else home
                 val shellArgs = if (!initialCommand.isNullOrBlank()) {
-                    if (execShellAfterCommand) {
+                    if (forceTermux && forceShell == "bash") {
+                        // Setup owns its PATH and traps, even when a previous home contains a login script.
+                        arrayOf("bash", "--noprofile", "--norc", "-c", initialCommand)
+                    } else if (execShellAfterCommand) {
                         arrayOf(processName, "-c", "$initialCommand; exec $shellBinary")
                     } else {
                         arrayOf(processName, "-c", initialCommand)

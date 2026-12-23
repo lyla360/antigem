@@ -36,10 +36,14 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -96,11 +100,7 @@ internal fun showTerminalKeyboard(tv: TerminalView) {
 }
 
 @Composable
-fun LocalTerminalDialog(
-    onDismiss: () -> Unit,
-    /** The sessions drawer's gear; null = no gear (no settings screen where this terminal runs). */
-    onOpenSettings: (() -> Unit)? = null
-) {
+fun LocalTerminalDialog(onDismiss: () -> Unit) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -108,7 +108,47 @@ fun LocalTerminalDialog(
             decorFitsSystemWindows = false
         )
     ) {
-        LocalTerminalContent(onClose = onDismiss, onOpenSettings = onOpenSettings)
+        LocalTerminalContent(onClose = onDismiss)
+    }
+}
+
+@Composable
+private fun BoxScope.DraggableSessionPill(content: @Composable () -> Unit) {
+    // The terminal already excludes the navigation bar and keyboard. Keep all movement
+    // inside the remaining area below the status bar, including after a window resize.
+    BoxWithConstraints(
+        Modifier.matchParentSize()
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+            .padding(top = 8.dp, end = 10.dp)
+    ) {
+        var pillSize by remember { mutableStateOf(IntSize.Zero) }
+        var x by remember { mutableFloatStateOf(0f) }
+        var y by remember { mutableFloatStateOf(0f) }
+        val minX = -(constraints.maxWidth - pillSize.width).coerceAtLeast(0).toFloat()
+        val maxY = (constraints.maxHeight - pillSize.height).coerceAtLeast(0).toFloat()
+        val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .onSizeChanged { pillSize = it }
+                .offset {
+                    IntOffset(x.coerceIn(minX, 0f).roundToInt(), y.coerceIn(0f, maxY).roundToInt())
+                }
+                .pointerInput(minX, maxY, direction) {
+                    detectDragGestures { change, delta ->
+                        change.consume()
+                        // Start at the displayed position so reversing a drag at an edge works immediately.
+                        x = (x.coerceIn(minX, 0f) + delta.x * direction).coerceIn(minX, 0f)
+                        y = (y.coerceIn(0f, maxY) + delta.y).coerceIn(0f, maxY)
+                    }
+                },
+            shape = RoundedCornerShape(20.dp),
+            color = ai.antigem.theme.AppColors.editorPanel.copy(alpha = 0.95f),
+            border = BorderStroke(1.dp, ai.antigem.theme.AppColors.editorText.copy(alpha = 0.22f)),
+            shadowElevation = 8.dp,
+            content = content
+        )
     }
 }
 
@@ -132,9 +172,7 @@ fun LocalTerminalContent(
     /** Whether this terminal is the screen shown now (hidden screens stay composed): a hidden one closes its sessions drawer. */
     isVisible: Boolean = true,
     /** Something drawn over this terminal (the IDE's sidebar): TalkBack can't reach the terminal meanwhile. */
-    coveredForA11y: Boolean = false,
-    /** The sessions drawer's gear: show Settings → Terminal; null = no gear. */
-    onOpenSettings: (() -> Unit)? = null
+    coveredForA11y: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -145,16 +183,19 @@ fun LocalTerminalContent(
 
     var hasEverHadSessions by remember { mutableStateOf(false) }
 
-    // Ensure sessions are restored from remote tmux or created
-    LaunchedEffect(customSession) {
+    // A retained caller behind Settings must not start a shell on recreation.
+    // Once explicitly opened, let a restore already in flight finish under a cover.
+    var opened by remember(customSession) { mutableStateOf(false) }
+    if (isVisible || opened) LaunchedEffect(customSession) {
+        opened = true
         if (customSession == null && sessions.isEmpty()) {
             LocalTerminalManager.getOrCreateOrRestoreSessions(context)
         }
     }
 
     // Auto close terminal dialog ONLY when all sessions are closed by the user
-    LaunchedEffect(sessions, customSession) {
-        if (customSession == null) {
+    LaunchedEffect(sessions, customSession, isVisible) {
+        if (customSession == null && isVisible) {
             if (sessions.isNotEmpty()) {
                 hasEverHadSessions = true
             } else if (hasEverHadSessions && !isSyncingTmux) {
@@ -257,7 +298,7 @@ fun LocalTerminalContent(
     val terminalThemeVersion = ai.antigem.theme.ThemeTerminal.version
     LaunchedEffect(terminalThemeVersion) { currentTerminalView?.onScreenUpdated() }
     // custom font (~/.termux/font.ttf) for interactive Termux terminals (Term mode & TerminalActivity)
-    val terminalTypeface = if (customSession == null) ai.antigem.theme.ThemeTerminal.typeface else android.graphics.Typeface.MONOSPACE
+    val terminalTypeface = if (customSession == null) ai.antigem.theme.CustomFonts.terminalFace else android.graphics.Typeface.MONOSPACE
     LaunchedEffect(terminalTypeface) { currentTerminalView?.setTypeface(terminalTypeface) }
     val terminalLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(terminalLifecycleOwner, isVisible, customSession) {
@@ -270,6 +311,7 @@ fun LocalTerminalContent(
         terminalLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { terminalLifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val canTakeFocus by androidx.compose.runtime.rememberUpdatedState(isVisible)
     val focusCoordinator = LocalAppFocusCoordinator.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
@@ -279,7 +321,7 @@ fun LocalTerminalContent(
             mode = focusScreenMode,
             onRequestFocus = {
                 val tv = currentTerminalView
-                if (tv != null) {
+                if (tv != null && canTakeFocus) {
                     tv.requestFocus()
                     val imm = tv.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                     imm?.showSoftInput(tv, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
@@ -367,7 +409,7 @@ fun LocalTerminalContent(
         toolbarInput = androidx.compose.ui.text.input.TextFieldValue("")
     }
     // Like Termux: the box takes the typing when swiped to, the terminal again when swiped back
-    LaunchedEffect(toolbarPager) {
+    if (isVisible) LaunchedEffect(toolbarPager) {
         androidx.compose.runtime.snapshotFlow { toolbarPager.settledPage }
             .drop(1)
             .collect { page ->
@@ -392,9 +434,6 @@ fun LocalTerminalContent(
             showTerminalKeyboard(tv)
         }
     }
-
-    var dragOffsetX by remember { mutableFloatStateOf(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(savedCursorStyle, savedBufferSize) {
         LocalTerminalManager.updatePreferences(savedCursorStyle, savedBufferSize)
@@ -539,7 +578,7 @@ fun LocalTerminalContent(
             .background(backgroundColor)
             .navigationBarsPadding()
             // Final keyboard height at animation start: one resize instead of a per-frame terminal reflow
-            .windowInsetsPadding(WindowInsets.imeAnimationTarget)
+            .windowInsetsPadding(pageImeTarget())
     ) {
         Column(
             modifier = Modifier
@@ -848,6 +887,7 @@ fun LocalTerminalContent(
                                 activeSession.terminalSession.emulator?.setCursorStyle()
                                 currentTerminalView = this
                                 if (showKeyboardOnOpen) post {
+                                    if (!canTakeFocus || !isAttachedToWindow) return@post
                                     if (hasWindowFocus()) {
                                         requestFocus()
                                         val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -860,7 +900,7 @@ fun LocalTerminalContent(
                                             override fun onWindowFocusChanged(hasFocus: Boolean) {
                                                 if (!hasFocus) return
                                                 tv.viewTreeObserver.removeOnWindowFocusChangeListener(this)
-                                                tv.post { showTerminalKeyboard(tv) }
+                                                tv.post { if (canTakeFocus && tv.isAttachedToWindow) showTerminalKeyboard(tv) }
                                             }
                                         })
                                     }
@@ -991,26 +1031,9 @@ fun LocalTerminalContent(
             )
         }
 
-        // DRAGGABLE FLOATING TAB PILL (Move anywhere on screen); can be turned off in Settings → Terminal
+        // Floating session switcher, enabled in Settings → Terminal.
         if (showFloatingPill && sessionPillEnabled && customSession == null) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 8.dp, end = 10.dp)
-                    .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            dragOffsetX += dragAmount.x
-                            dragOffsetY += dragAmount.y
-                        }
-                    },
-                shape = RoundedCornerShape(20.dp),
-                color = ai.antigem.theme.AppColors.editorPanel.copy(alpha = 0.95f),
-                border = BorderStroke(1.dp, ai.antigem.theme.AppColors.editorText.copy(alpha = 0.22f)),
-                shadowElevation = 8.dp
-            ) {
+            DraggableSessionPill {
             Row(
                 modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1041,7 +1064,7 @@ fun LocalTerminalContent(
 
                     // Floating Sessions Dropdown Menu
                     DropdownMenu(
-                        expanded = isTabsMenuExpanded,
+                        expanded = isVisible && isTabsMenuExpanded,
                         onDismissRequest = { isTabsMenuExpanded = false },
                         properties = PopupProperties(
                             focusable = false,
@@ -1172,7 +1195,7 @@ fun LocalTerminalContent(
         }
 
         // SESSIONS DRAWER (Termux's left drawer), above the terminal and the pill
-        if (hasSessionsDrawer) {
+        if (hasSessionsDrawer && isVisible) {
             TerminalSessionsDrawer(
                 state = drawerState,
                 sessions = sessions,
@@ -1187,17 +1210,16 @@ fun LocalTerminalContent(
                 onToggleKeyboard = toggleKeyboard,
                 onRenameSession = { sess, name -> LocalTerminalManager.renameSession(sess.id, name) },
                 onCloseSession = { sessionToClose = it },
-                onCloseAllSessions = { LocalTerminalManager.closeAll() },
-                onOpenSettings = onOpenSettings
+                onCloseAllSessions = { LocalTerminalManager.closeAll() }
             )
         }
 
         // TalkBack's "Read terminal output" (the terminal's actions menu)
-        a11yTranscript?.let { text ->
+        if (isVisible) a11yTranscript?.let { text ->
             SelectTextSheet(text, onDismiss = { a11yTranscript = null }, title = L.components.a11y.terminalOutput, plainText = true)
         }
 
-        if (sessionToClose != null) {
+        if (isVisible && sessionToClose != null) {
             val targetSession = sessionToClose!!
             val sessTitle by targetSession.title.collectAsState()
             AlertDialog(
@@ -1263,7 +1285,7 @@ fun LocalTerminalContent(
         }
 
         // the rename shortcut (Settings → Terminal → Extra keys)
-        renamingSession?.let { sess ->
+        if (isVisible) renamingSession?.let { sess ->
             RenameSessionDialog(
                 session = sess,
                 onRename = { name -> LocalTerminalManager.renameSession(sess.id, name) },
@@ -1277,7 +1299,7 @@ fun LocalTerminalContent(
 }
 
 @Composable
-private fun ExtraKey(
+internal fun ExtraKey(
     label: String,
     isActive: Boolean = false,
     isLocked: Boolean = false,

@@ -1,5 +1,9 @@
 package ai.antigem.ui.run
 
+import ai.antigem.ui.components.pageImePadding
+import ai.antigem.ui.components.LocalBottomSpace
+import ai.antigem.ui.components.pageDrawingInsets
+import ai.antigem.ui.components.AppDropdownMenu
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -110,12 +114,7 @@ fun RunBubbleHost(isRunScreen: Boolean) {
     val runs by RunManager.runs.collectAsState()
     val seen by RunPanel.seen.collectAsState()
     val anyRunning = runs.any { it.status == RunStatus.RUNNING }
-    // keepScreenOn on any view of the window keeps it on, without touching the flag other screens set
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { android.view.View(it) },
-        update = { it.keepScreenOn = anyRunning },
-        modifier = Modifier.size(1.dp)
-    )
+    ai.antigem.ui.components.KeepScreenOn(anyRunning)
     val showBubble = !isRunScreen && runs.any { it.status == RunStatus.RUNNING || RunPanel.key(it) !in seen }
     if (showBubble) RunBubble(runs, seen)
 }
@@ -392,7 +391,7 @@ private fun CommandsView(
     val hiddenIdeOnly = projectConfigs.size - usableProject.size
     val suggestedCount = suggested.sumOf { it.templates.size }
 
-    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().pageImePadding()) {
         FolderRow(folder, activeProjectPath, ideProjects, recent, onPickFolder, onBrowse)
 
         Row(
@@ -516,7 +515,7 @@ private fun FolderRow(
                 Icon(Icons.Filled.UnfoldMore, L.run.screen.changeFolder, tint = AppColors.editorMuted, modifier = Modifier.size(20.dp))
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             val seen = mutableSetOf<String>()
             val choices = buildList {
                 activeProjectPath?.let { add(it to L.run.screen.ideProject) }
@@ -578,7 +577,7 @@ private fun CommandRow(
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, L.common.more, tint = AppColors.editorMuted) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Outlined.Edit, null) }, text = { Text(L.common.edit) }, onClick = { menu = false; onEdit() })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, text = { Text(L.run.screen.duplicate) }, onClick = { menu = false; onDuplicate() })
                     DropdownMenuItem(leadingIcon = { Icon(Icons.Outlined.Delete, null) }, text = { Text(L.common.delete) }, onClick = { menu = false; confirmDelete = true })
@@ -757,6 +756,7 @@ private fun RunsView(
         }
         return
     }
+    ai.antigem.ui.components.TerminalBottomEdge(ai.antigem.AppViewMode.RUN)
     Column(Modifier.fillMaxSize()) {
         // one tab per run (Metro and a build side by side)
         Row(
@@ -887,10 +887,14 @@ private fun RunBubble(runs: List<RunEntry>, seen: Set<String>) {
         else -> AppColors.success
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val navigation = LocalBottomSpace.current
+    val clearance = if (navigation > 0.dp) Modifier
+        .windowInsetsPadding(pageDrawingInsets().only(WindowInsetsSides.Bottom))
+        .padding(bottom = navigation) else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().then(clearance)) {
         val sizePx = with(density) { 56.dp.toPx() }
-        val maxX = constraints.maxWidth - sizePx
-        val maxY = constraints.maxHeight - sizePx
+        val maxX = (constraints.maxWidth - sizePx).coerceAtLeast(0f)
+        val maxY = (constraints.maxHeight - sizePx).coerceAtLeast(0f)
         val startX = with(density) { 12.dp.toPx() }
         val startY = constraints.maxHeight * 0.62f
         Box(

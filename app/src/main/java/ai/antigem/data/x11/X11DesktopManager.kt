@@ -107,7 +107,7 @@ object X11DesktopManager {
     }
 
     /** What is running right now, so the screen shows progress and the log in that step. */
-    enum class Task { APP, COMPANION, DESKTOP, BROWSER, START, CHILD_LIMIT }
+    enum class Task { APP, COMPANION, DESKTOP, BROWSER, START }
 
     data class AppInfo(
         val versionName: String?,
@@ -132,7 +132,9 @@ object X11DesktopManager {
         val running: Boolean = false,
         /** The desktop runs in the Ubuntu chroot (the phone's runtime): no companion package, packages from Ubuntu. */
         val chroot: Boolean = false,
+        val runtimePath: String? = null,
         val task: Task? = null,
+        val runId: Long = 0,
         val progress: String? = null,
         val log: List<String> = emptyList(),
         val logTask: Task? = null,
@@ -245,7 +247,7 @@ object X11DesktopManager {
                 it.copy(
                     ready = true,
                     bootstrapInstalled = true,
-                    chroot = true,
+                    chroot = true, runtimePath = install.path,
                     app = readAppInfo(ctx),
                     companion = null,
                     dbusInstalled = status["dbus-launch"] == "yes",
@@ -267,7 +269,7 @@ object X11DesktopManager {
             it.copy(
                 ready = true,
                 bootstrapInstalled = LocalEnvironmentManager.isInstalled(ctx),
-                chroot = false,
+                chroot = false, runtimePath = null,
                 app = readAppInfo(ctx),
                 companion = companion,
                 dbusInstalled = File(bin, "dbus-launch").exists(),
@@ -391,13 +393,13 @@ object X11DesktopManager {
         // A path (not a name) makes apt install the file and pull its dependency (xkeyboard-config) from x11-repo;
         // it also removes termux-x11-nightly, which it conflicts with
         val command = "$enableRepo && apt-get install -y $KEEP_CONFIGS '${deb.absolutePath}'; s=\$?; rm -f '${deb.absolutePath}'; exit \$s"
-        shellTask("Installing $COMPANION_ANTIGEM…", command, 1800)
+        shellTask(L.settings.terminal.installing(COMPANION_ANTIGEM), command, 1800)
     }
 
     // ---------------- step 3: a desktop ----------------
 
     /** Ubuntu's packages of each desktop (without recommends: they would pull a whole Xorg the chroot does not need). */
-    private fun ubuntuPackages(desktop: Desktop): String = when (desktop) {
+    internal fun ubuntuPackages(desktop: Desktop): String = when (desktop) {
         Desktop.XFCE -> "xfce4 xfce4-terminal xfce4-notifyd"
         Desktop.LXQT -> "lxqt-core openbox qterminal"
     } + " dbus-x11 xkb-data x11-utils adwaita-icon-theme fonts-dejavu-core"
@@ -691,29 +693,17 @@ object X11DesktopManager {
         }
     }
 
-    // ---------------- optional: Android's child process limit ----------------
-
-    /**
-     * Turns off Android 12+'s limit on processes started by apps (it kills them past ~32 in total,
-     * and a desktop starts many), through the terminal's adb connected to this phone.
-     */
-    fun disableChildProcessLimit(serial: String) = runTask(Task.CHILD_LIMIT) {
-        val inner = "/system/bin/device_config set_sync_disabled_for_tests persistent; " +
-            "/system/bin/device_config put activity_manager max_phantom_processes 2147483647; " +
-            "/system/bin/settings put global settings_enable_monitor_phantom_procs false; " +
-            "echo max_phantom_processes=\$(/system/bin/device_config get activity_manager max_phantom_processes); " +
-            "echo settings_enable_monitor_phantom_procs=\$(/system/bin/settings get global settings_enable_monitor_phantom_procs)"
-        val install = chroot
-        if (install != null) chrootTask(install, L.x11.desktopManager.changingTheLimitOverAdb, "adb -s '$serial' shell '$inner'", asRoot = false, timeoutSeconds = 60)
-        else shellTask(L.x11.desktopManager.changingTheLimitOverAdb, "adb -s '$serial' shell '$inner'", 60)
-    }
-
     // ---------------- helpers ----------------
 
     private fun runTask(task: Task, block: suspend () -> Unit) {
         if (job?.isActive == true) return
+        if (task in setOf(Task.COMPANION, Task.DESKTOP, Task.BROWSER) && !_state.value.chroot &&
+            ai.antigem.data.local.TermuxSystemUpdate.state.value.running) {
+            report(L.settings.terminal.updateBusy, isError = true)
+            return
+        }
         job = scope.launch {
-            _state.update { it.copy(task = task, logTask = task, log = emptyList(), progress = null, message = null, isError = false) }
+            _state.update { it.copy(task = task, runId = it.runId + 1, logTask = task, log = emptyList(), progress = null, message = null, isError = false) }
             try {
                 block()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -738,20 +728,20 @@ object X11DesktopManager {
             report(if (ranOutOfSpace()) StorageSpace.outOfSpaceMessage()
                 else L.x11.desktopManager.failedExitExitcodeCheckTheLog(result.exitCode), isError = true)
         } else {
-            appendLog("✓ Done")
+            appendLog(L.common.done)
         }
     }
 
     /** [shellTask] in the Ubuntu chroot: [command] as root (apt) or as the chroot's user. */
     private suspend fun chrootTask(install: ChrootInstall, progress: String, command: String, asRoot: Boolean, timeoutSeconds: Long) {
         _state.update { it.copy(progress = progress) }
-        appendLog("$ $command   (in the Ubuntu chroot${if (asRoot) ", as root" else ""})")
+        appendLog(if (asRoot) L.settings.terminal.rootCommand(command) else L.settings.terminal.userCommand(command))
         val onLine: (String) -> Unit = { line -> if (line.isNotBlank()) appendLog(line) }
         val wrapped = "( $command ) < /dev/null 2>&1"
         val r = if (asRoot) ChrootSetup.asRoot(appContext, install, wrapped, timeoutMs = timeoutSeconds * 1000, onLine = onLine)
         else ChrootSetup.asUser(appContext, install, wrapped, timeoutMs = timeoutSeconds * 1000, onLine = onLine)
         if (!r.ok) report(if (ranOutOfSpace()) StorageSpace.outOfSpaceMessage() else L.x11.desktopManager.failedExitExitcodeCheckTheLog2(r.exitCode), isError = true)
-        else appendLog("✓ Done")
+        else appendLog(L.common.done)
     }
 
     /** The step's output says the storage is full (apt checks free space itself before it downloads). */
@@ -807,7 +797,7 @@ object X11DesktopManager {
                         val pct = if (total > 0) (done * 100 / total).toInt() else -1
                         if (pct != lastPct) {
                             lastPct = pct
-                            onProgress(if (pct >= 0) "$pct%" else "${done / 1024} KB")
+                            onProgress(if (pct >= 0) L.settings.terminal.percent(pct) else L.settings.terminal.kb(done / 1024))
                         }
                     }
                 }

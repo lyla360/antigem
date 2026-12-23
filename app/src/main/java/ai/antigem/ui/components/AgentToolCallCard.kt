@@ -5,8 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -30,8 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -62,6 +59,25 @@ private val IMAGE_FILE_REGEX = Regex(".*\\.(png|jpe?g|webp|gif)(\\?.*)?$", Regex
 // image files whose read counts toward the header's picture badge before the step's detail is loaded
 private val BADGE_IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
 
+// Use the same light/dark palette as the source preview. Status icons keep
+// their own warning, failure and cancellation colors.
+@Composable
+private fun toolIconTint(type: ToolType): Color {
+    val colors = MaterialTheme.colorScheme
+    val accent = when (type) {
+        ToolType.VIEW_FILE -> AppColors.syntaxFunction
+        ToolType.EDIT_FILE -> AppColors.syntaxNumber
+        ToolType.LIST_DIR -> AppColors.syntaxType
+        ToolType.FIND, ToolType.GREP_SEARCH -> AppColors.syntaxKeyword
+        ToolType.BASH -> AppColors.syntaxString
+        ToolType.SEARCH_WEB, ToolType.READ_URL -> AppColors.accentTeal
+        ToolType.GENERATE_IMAGE -> AppColors.syntaxTag
+        ToolType.MATH, ToolType.MCP -> AppColors.accentAlt
+        else -> colors.primary
+    }
+    return lerp(accent, colors.onSurface, .16f)
+}
+
 /**
  * Clean, professional inline tool call component matching Cursor & Claude developer UI.
  * Rendered without heavy bordered boxes — features an animated frontend chevron (->), status icon,
@@ -75,7 +91,8 @@ fun AgentToolCallCard(
     onReject: ((ToolCall) -> Unit)? = null,
     onTerminate: ((ToolCall) -> Unit)? = null,
     onSubmitChoices: ((ToolCall, List<AskQuestionResponseItemDto>, String) -> Unit)? = null,
-    onSkipChoices: ((ToolCall, List<AskQuestionResponseItemDto>) -> Unit)? = null
+    onSkipChoices: ((ToolCall, List<AskQuestionResponseItemDto>) -> Unit)? = null,
+    hasContinuation: Boolean = false
 ) {
     val isChoice = toolCall.toolType == ToolType.ASK_CHOICE
     if (isChoice) {
@@ -116,9 +133,11 @@ fun AgentToolCallCard(
     val shellFound: List<ai.antigem.domain.model.ChatAttachment> =
         if (shellKey == null) emptyList() else shellPictures(shellKey, toolCall.command, toolCall.output)
     val shownImages = toolCall.images.ifEmpty { shellFound }
-    // a card whose step came without its detail (Antigravity): opening it reads that one step
+    // a card whose step came without its detail (Antigravity / preview-cut agents): opening it reads that full entry.
+    // Keying on ChatTails.handOvers re-requests if the card was opened while a kept tail was still handing over.
     if (isExpanded && toolCall.detailPending) {
-        LaunchedEffect(toolCall.id) { ai.antigem.domain.model.ToolDetailRequests.request(toolCall) }
+        val handOvers = ai.antigem.ui.chat.ChatTails.handOvers.intValue
+        LaunchedEffect(toolCall.id, handOvers) { ai.antigem.domain.model.ToolDetailRequests.request(toolCall) }
     }
     // the file or folder of a file card, shortened (relative to the chat's project, "~/…" in the home folder)
     val project = LocalChatWorkspace.current
@@ -142,10 +161,12 @@ fun AgentToolCallCard(
 
     val isPendingApproval = toolCall.status == "PENDING_APPROVAL"
     val isRunning = toolCall.status == "RUNNING"
-    val isTerminated = toolCall.status == "TERMINATED"
+    val outcome = toolCall.outcome(hasContinuation)
+    val isTerminated = outcome == ToolOutcome.STOPPED
     val isRejected = toolCall.status == "REJECTED"
-    val isSuccess = toolCall.status == "SUCCESS" || (toolCall.status != "FAILED" && !isTerminated && !isRejected && !isPendingApproval && toolCall.exitCode == 0)
-    val isFailed = toolCall.status == "FAILED" || (toolCall.exitCode != null && toolCall.exitCode != 0 && !isTerminated && !isRejected)
+    val isSuccess = outcome == ToolOutcome.SUCCESS
+    val isFailed = outcome == ToolOutcome.FAILED
+    val nonZero = outcome == ToolOutcome.NON_ZERO
     // the header's picture count: an image file read whose step came without its detail (Antigravity) counts as 1
     // until opening it reads the real pictures (no fetch, just the file name)
     val badgeCount = remember(shownImages.size, isViewFile, toolCall.detailPending, isSuccess, toolCall.filePath) {
@@ -188,6 +209,7 @@ fun AgentToolCallCard(
 
         isTerminated -> L.components.agentToolCallCard.stopped
         isRejected -> L.components.agentToolCallCard.rejected
+        nonZero -> L.components.agentToolCallCard.ranCommand
         isFailed -> L.components.agentToolCallCard.failed
         else -> L.components.agentToolCallCard.tool
     }
@@ -195,47 +217,29 @@ fun AgentToolCallCard(
     val actionColor = when {
         isPendingApproval -> ai.antigem.theme.AppColors.warning
         isRunning -> ClaudeTerracotta
-        isSuccess -> MaterialTheme.colorScheme.onSurface
+        isSuccess || nonZero -> MaterialTheme.colorScheme.onSurfaceVariant
         isTerminated || isFailed -> ai.antigem.theme.AppColors.danger
         isRejected -> Color.Gray
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    val rotation by animateFloatAsState(
-        targetValue = if (isExpanded) 90f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "tool_chevron_rotation"
-    )
-
+    val panel = messageInk()
+    val work = LocalWorkContext.current
+    val active = isRunning && LocalWorkStep.current?.active != false
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
+        modifier = modifier.fillMaxWidth().blockMargin(2.dp).workConnector(isExpanded)
     ) {
-        // Flat, borderless single-line Header Row
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                // TalkBack: "Expanded" / "Collapsed", and "double-tap to expand / collapse"
+            modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp)
+                .a11yMinTouchTarget(LocalTalkBackOn.current)
+                .clip(RoundedCornerShape(8.dp))
                 .semantics { stateDescription = if (isExpanded) L.components.a11y.expanded else L.components.a11y.collapsed }
-                .clickable(onClickLabel = if (isExpanded) L.common.collapse else L.common.expand) { ToolCallExpansionCache.setExpanded(toolCall, !isExpanded) }
-                .padding(horizontal = 4.dp, vertical = 5.dp),
+                .clickable(onClickLabel = if (isExpanded) L.common.collapse else L.common.expand) {
+                    if (!isExpanded) work?.onExpand?.invoke()
+                    ToolCallExpansionCache.setExpanded(toolCall, !isExpanded)
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Frontend Expand Chevron (-> / rotating arrow)
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                // the row says Expanded / Collapsed
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier
-                    .size(16.dp)
-                    .rotate(rotation)
-            )
-
-            Spacer(modifier = Modifier.width(4.dp))
-
             val isTimer = toolCall.command.contains("timer", ignoreCase = true) || toolCall.command.contains("schedule", ignoreCase = true)
             val toolIcon = when {
                 isSystemNotice -> if (isTimer) Icons.Outlined.Schedule else Icons.Outlined.Notifications
@@ -253,57 +257,52 @@ fun AgentToolCallCard(
             }
 
             // Tool / State Icon
-            if (isPendingApproval) {
-                Icon(
-                    imageVector = Icons.Default.HourglassEmpty,
-                    contentDescription = L.components.agentToolCallCard.pendingApproval,
-                    tint = ai.antigem.theme.AppColors.warning,
-                    modifier = Modifier.size(14.dp)
-                )
-            } else if (isRunning) {
-                Icon(
-                    imageVector = toolIcon,
-                    contentDescription = L.common.running,
-                    tint = ClaudeTerracotta,
-                    modifier = Modifier.size(14.dp)
-                )
-            } else if (isSuccess) {
-                Icon(
-                    imageVector = toolIcon,
-                    contentDescription = null,
-                    tint = QuotaGreen,
-                    modifier = Modifier.size(14.dp)
-                )
-            } else if (isTerminated) {
-                Icon(
-                    imageVector = Icons.Default.Cancel,
-                    contentDescription = L.components.agentToolCallCard.terminated,
-                    tint = ai.antigem.theme.AppColors.danger,
-                    modifier = Modifier.size(14.dp)
-                )
-            } else if (isRejected) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = L.components.agentToolCallCard.rejected2,
-                    tint = Color.Gray,
-                    modifier = Modifier.size(14.dp)
-                )
-            } else if (isFailed) {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = L.common.failed,
-                    tint = Color.Red,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                if (isPendingApproval) {
+                    Icon(
+                        imageVector = Icons.Default.HourglassEmpty,
+                        contentDescription = L.components.agentToolCallCard.pendingApproval,
+                        tint = ai.antigem.theme.AppColors.warning,
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else if (isTerminated) {
+                    Icon(
+                        imageVector = Icons.Default.Cancel,
+                        contentDescription = L.components.agentToolCallCard.terminated,
+                        tint = ai.antigem.theme.AppColors.danger,
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else if (isRejected) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = L.components.agentToolCallCard.rejected2,
+                        tint = Color.Gray,
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else if (isFailed) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = L.common.failed,
+                        tint = AppColors.danger,
+                        modifier = Modifier.size(14.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = toolIcon,
+                        contentDescription = if (isRunning) L.common.running else null,
+                        tint = toolIconTint(toolCall.toolType),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
 
             // Action Verb
             Text(
-                text = actionPrefix,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                text = actionPrefix, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = ai.antigem.theme.ChatType.thinking.body,
+                modifier = Modifier.workShimmer(active),
                 color = actionColor
             )
 
@@ -312,8 +311,8 @@ fun AgentToolCallCard(
             // Command / Target argument
             Text(
                 text = toolCall.command,
-                fontFamily = if (isBash || isMcp || isViewFile || isEditFile) FontFamily.Monospace else FontFamily.Default,
-                fontSize = 12.sp,
+                style = if (isBash || isMcp || isViewFile || isEditFile) ai.antigem.theme.ChatType.thinking.code
+                    else ai.antigem.theme.ChatType.thinking.body,
                 fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -365,9 +364,10 @@ fun AgentToolCallCard(
             }
 
             // Duration
-            if (toolCall.durationMs != null && toolCall.durationMs > 0) {
+            val duration = toolCall.durationMs
+            if (duration != null && duration > 0) {
                 Text(
-                    text = formatDuration(toolCall.durationMs),
+                    text = formatDuration(duration),
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
@@ -380,33 +380,37 @@ fun AgentToolCallCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Red.copy(alpha = 0.12f))
+                        .background(AppColors.danger.copy(alpha = 0.12f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = L.components.agentToolCallCard.stopped2,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Red
+                        color = AppColors.danger
                     )
                 }
             } else if (toolCall.exitCode != null && !isRunning && !isPendingApproval && !isRejected) {
-                // green only for exit 0: a command that ran but exited non-zero is not a success
-                val exitOk = isSuccess && toolCall.exitCode == 0
+                val exitColor = when {
+                    isSuccess -> QuotaGreen
+                    nonZero -> lerp(AppColors.warning, MaterialTheme.colorScheme.onSurface, .24f)
+                    else -> AppColors.danger
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (exitOk) QuotaGreen.copy(alpha = 0.12f) else Color.Red.copy(alpha = 0.12f))
+                        .background(exitColor.copy(alpha = 0.12f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = "exit ${toolCall.exitCode}",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (exitOk) QuotaGreen else Color.Red
+                        color = exitColor
                     )
                 }
             }
+            WorkChevron(isExpanded)
         }
 
         // Always-visible Image Preview for Generate Image tool (once generated)
@@ -547,21 +551,19 @@ fun AgentToolCallCard(
         // Expanded Terminal / Tool Output
         AnimatedVisibility(
             visible = isExpanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            enter = WorkEnter,
+            exit = WorkExit
         ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = ai.antigem.theme.AppColors.terminalBg,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
+            Box(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 26.dp, top = 4.dp, bottom = 6.dp)
+                    .messagePanel(MaterialTheme.colorScheme.surfaceContainer,
+                        panel?.border ?: MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(10.dp)
+                        .padding(horizontal = 14.dp, vertical = 11.dp)
                 ) {
                     // Command Bar with copy
                     Row(
@@ -609,9 +611,8 @@ fun AgentToolCallCard(
                                 val commandFeed = ai.antigem.ui.components.feedselect.rememberFeedText(0L)
                                 Text(
                                     text = commandPrefix,
-                                    fontFamily = if (isBash || isMcp) FontFamily.Monospace else FontFamily.Default,
+                                    style = ai.antigem.theme.ChatType.answer.code,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.5.sp,
                                     color = ClaudeTerracotta,
                                     maxLines = if (commandOpen) Int.MAX_VALUE else COMMAND_FOLD_LINES,
                                     overflow = TextOverflow.Ellipsis,
@@ -662,7 +663,7 @@ fun AgentToolCallCard(
                             modifier = Modifier.a11yMinTouchTarget(LocalTalkBackOn.current).size(24.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
+                                imageVector = ChatActionIcons.Copy,
                                 contentDescription = L.components.agentToolCallCard.copyOutput,
                                 tint = Color.Gray,
                                 modifier = Modifier.size(13.dp)
@@ -705,7 +706,10 @@ fun AgentToolCallCard(
                     }
 
                     // a read's or an image tool's pictures are its result: first. A shell command's come after its text.
-                    if (!isBash) ToolPictures(shownImages, pictureNames, pictureFolder)
+                    val retryToolDetail: (() -> Unit)? = if (toolCall.detailPending) {
+                        { ai.antigem.domain.model.ToolDetailRequests.request(toolCall) }
+                    } else null
+                    if (!isBash) ToolPictures(shownImages, pictureNames, pictureFolder, detailPending = toolCall.detailPending, onRetryDetail = retryToolDetail)
 
                     if (shownText.isEmpty() && shownImages.isNotEmpty() && !isRunning) {
                         // the pictures are the result
@@ -726,6 +730,7 @@ fun AgentToolCallCard(
                             isRejected -> L.components.agentToolCallCard.rejectedNoOutput
                             isTerminated -> L.components.agentToolCallCard.stoppedNoOutput
                             isFailed -> L.components.agentToolCallCard.failedNoOutput
+                            nonZero -> L.components.agentToolCallCard.noOutputReturned
                             isViewFile -> L.components.agentToolCallCard.fileInspectedByModel
                             isEditFile -> L.components.agentToolCallCard.fileModificationCompleted
                             isListDir -> L.components.agentToolCallCard.directoryContentsScanned
@@ -746,12 +751,13 @@ fun AgentToolCallCard(
                             shownText = shownText,
                             isEditFile = isEditFile,
                             isViewFile = isViewFile,
-                            isFailed = isFailed,
+                            // Keep the tail of non-zero output visible, including stderr.
+                            isFailed = isFailed || nonZero,
                             onOpenFullOutput = { showFullOutput = true }
                         )
                     }
 
-                    if (isBash) ToolPictures(shownImages, pictureNames, pictureFolder, Modifier.padding(top = 8.dp))
+                    if (isBash) ToolPictures(shownImages, pictureNames, pictureFolder, Modifier.padding(top = 8.dp), detailPending = toolCall.detailPending, onRetryDetail = retryToolDetail)
                 }
             }
         }
@@ -763,6 +769,7 @@ fun AgentToolCallCard(
             ToolOutputDialog(
                 title = toolCall.command,
                 output = toolCall.output,
+                sourceLanguage = toolCall.readLanguage(),
                 onDismiss = { showFullOutput = false }
             )
         }

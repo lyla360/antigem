@@ -1,5 +1,38 @@
 package ai.antigem.ui.teams
 
+import ai.antigem.data.audio.ChatReadAloud
+import ai.antigem.theme.ChatType
+import ai.antigem.theme.LocalChatType
+import ai.antigem.ui.chat.ChatFrame
+import ai.antigem.ui.chat.ChatJumpButton
+import ai.antigem.ui.components.ChatMenuDivider
+import ai.antigem.ui.components.ChatMenuRow
+import ai.antigem.ui.components.ChatPickerSheet
+import ai.antigem.ui.components.ChatReadAloudBar
+import ai.antigem.ui.components.ComposerAction
+import ai.antigem.ui.components.ComposerButton
+import ai.antigem.ui.components.ComposerEditor
+import ai.antigem.ui.components.ComposerPanel
+import ai.antigem.ui.components.embeddedTabHeight
+import ai.antigem.ui.components.LocalChatPage
+import ai.antigem.ui.components.MessageReadAloudControls
+import ai.antigem.ui.components.rememberBouncyLazyScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+
+import ai.antigem.ui.components.AppDropdownMenu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -21,38 +54,33 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.produceState
+import ai.antigem.data.teams.chats.MemberWork
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.Reply
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -61,7 +89,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.ThumbDown
@@ -69,28 +96,21 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,12 +118,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,21 +134,21 @@ import ai.antigem.data.teams.chats.ChatEngine
 import ai.antigem.data.teams.health.MemberHealth
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
-import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.ui.components.accent
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 
-/**
- * Group / team chat hosted directly inside the main ChatScreen's drawer & scaffold,
- * with the same 52dp top bar, drawer menu icon, theme wallpaper support, and flagship chat polish.
- */
+/** The drawer and Teams use the same conversation, with different navigation actions. */
 @Composable
 fun TeamChatMainScaffold(
     vm: ChatViewModel,
     chatId: String,
     isVisible: Boolean,
+    historyOpen: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onBottomAreaTopChanged: (Float?) -> Unit,
     onOpenDrawer: () -> Unit,
     onNewChat: () -> Unit,
     onChatDeleted: () -> Unit
@@ -142,6 +158,10 @@ fun TeamChatMainScaffold(
         chatId = chatId,
         isVisible = isVisible,
         onBack = null,
+        historyOpen = historyOpen,
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
+        onBottomAreaTopChanged = onBottomAreaTopChanged,
         onOpenDrawer = onOpenDrawer,
         onNewChat = onNewChat,
         onChatDeleted = onChatDeleted
@@ -156,10 +176,13 @@ fun TeamChatPage(
     onBack: () -> Unit,
     vm: ChatViewModel? = null
 ) {
+    var expanded by remember(chatId) { mutableStateOf(false) }
     TeamChatHost(
         vm = vm,
         chatId = chatId,
         isVisible = isVisible,
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
         onBack = onBack,
         onOpenDrawer = null,
         onNewChat = null,
@@ -167,12 +190,15 @@ fun TeamChatPage(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TeamChatHost(
     vm: ChatViewModel?,
     chatId: String,
     isVisible: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    historyOpen: Boolean = false,
+    onBottomAreaTopChanged: (Float?) -> Unit = {},
     onBack: (() -> Unit)?,
     onOpenDrawer: (() -> Unit)?,
     onNewChat: (() -> Unit)?,
@@ -182,201 +208,75 @@ private fun TeamChatHost(
     val speakingMap by ChatEngine.speaking.collectAsState()
     val chat = remember(chatId, version) { TeamCore.chat(chatId) }
     if (chat == null) {
-        LaunchedEffect(Unit) { onChatDeleted() }
+        LaunchedEffect(isVisible) { if (isVisible) onChatDeleted() }
         return
     }
     val members = remember(chat.memberIds, version) { chat.memberIds.mapNotNull { TeamCore.member(it) } }
     val isSpeaking = speakingMap[chatId] != null
     val muted = chat.mutedUntil > System.currentTimeMillis()
-    var menu by remember { mutableStateOf(false) }
-    var people by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var scrolledUnder by remember(chatId) { mutableStateOf(false) }
-    val topBarLineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    var people by remember(chatId) { mutableStateOf(false) }
+    var confirmDelete by remember(chatId) { mutableStateOf(false) }
+    val kind = when (chat.kind) {
+        ChatKind.TEAM -> L.teams.drawer.teamLabel
+        ChatKind.SIDE -> L.teams.drawer.sideChats
+        else -> L.teams.drawer.groupLabel
+    }
+    val subtitle = listOfNotNull(
+        kind, if (members.size == 1) L.teams.teamChat.oneMember else L.teams.teamChat.membersCount(members.size),
+        L.teams.drawer.muted.takeIf { muted }
+    ).joinToString(" · ")
 
-    Scaffold(
-        containerColor = if (onOpenDrawer != null) Color.Transparent else MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                expandedHeight = 52.dp,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .statusBarsPadding()
-                    .drawWithContent {
-                        drawContent()
-                        if (scrolledUnder) {
-                            drawLine(
-                                color = topBarLineColor,
-                                start = androidx.compose.ui.geometry.Offset(0f, size.height - 0.5f),
-                                end = androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5f),
-                                strokeWidth = 1f
-                            )
-                        }
-                    },
-                navigationIcon = {
-                    if (onOpenDrawer != null) {
-                        IconButton(onClick = onOpenDrawer) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = L.drawer.chatHistoryDrawer.sessions,
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                            )
-                        }
-                    } else if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = L.teams.screen.back
-                            )
+    key(chatId) {
+        TeamChatContent(
+            chatId, isVisible, vm = vm, expanded = expanded, onExpandedChange = onExpandedChange,
+            historyOpen = historyOpen, onBottomAreaTopChanged = onBottomAreaTopChanged,
+            header = {
+                TeamsHeader(
+                    title = chat.title, onNavigate = onOpenDrawer ?: requireNotNull(onBack),
+                    drawer = onOpenDrawer != null, onNewChat = onNewChat,
+                    moreLabel = L.teams.teamChat.more, onTitle = { people = true },
+                    subtitle = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (isSpeaking) Box(Modifier.size(7.dp).background(AppColors.success, CircleShape))
+                            StackedMemberFaces(members, 18.dp)
+                            Text(subtitle, style = ChatType.project, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                },
-                title = {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) { people = true }
-                    ) {
-                        Text(
-                            text = chat.title,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val kindText = when (chat.kind) {
-                            ChatKind.TEAM -> L.teams.drawer.teamLabel
-                            ChatKind.SIDE -> L.teams.drawer.sideChats
-                            else -> L.teams.drawer.groupLabel
+                ) { close ->
+                    ChatMenuRow(L.teams.teamChat.membersHere, Icons.Outlined.Groups) { close(); people = true }
+                    if (muted) {
+                        ChatMenuRow(L.teams.teamChat.unmute, Icons.Outlined.NotificationsActive) {
+                            close()
+                            TeamCore.muteChat(chatId, 0)
                         }
-                        val sub = buildString {
-                            append(kindText)
-                            append(" · ")
-                            append(if (members.size == 1) L.teams.teamChat.oneMember else L.teams.teamChat.membersCount(members.size))
-                            if (muted) {
-                                append(" · ")
-                                append(L.teams.drawer.muted)
-                            }
+                    } else {
+                        ChatMenuRow(L.teams.teamChat.muteFor1Hour, Icons.Outlined.NotificationsOff) {
+                            close()
+                            TeamCore.muteChat(chatId, System.currentTimeMillis() + 3_600_000L)
                         }
-                        Text(
-                            text = sub,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    // Tappable stacked member faces pill (opens Members & Model/Hold sheet)
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable(role = Role.Button) { people = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (isSpeaking) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(AppColors.success))
-                                Spacer(Modifier.width(5.dp))
-                            }
-                            StackedMemberFaces(faces = members, size = 22.dp)
+                        ChatMenuRow(L.teams.teamChat.muteFor8Hours, Icons.Outlined.NotificationsOff) {
+                            close()
+                            TeamCore.muteChat(chatId, System.currentTimeMillis() + 8 * 3_600_000L)
+                        }
+                        ChatMenuRow(L.teams.teamChat.muteUntilIUnmute, Icons.Outlined.NotificationsOff) {
+                            close()
+                            TeamCore.muteChat(chatId, Long.MAX_VALUE)
                         }
                     }
-
-                    if (onNewChat != null) {
-                        IconButton(onClick = onNewChat, modifier = Modifier.size(36.dp)) {
-                            Icon(
-                                imageVector = Icons.Outlined.AddComment,
-                                contentDescription = L.chat.screen.newChat,
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    if (onOpenDrawer != null) ChatMenuRow(L.teams.teamChat.openTeamsHub, Icons.Outlined.Groups) {
+                        close()
+                        TeamsNav.open()
                     }
-
-                    Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = L.teams.teamChat.more,
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menu,
-                            onDismissRequest = { menu = false },
-                            shape = RoundedCornerShape(14.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(Icons.Outlined.Groups, null, modifier = Modifier.size(18.dp)) },
-                                text = { Text(L.teams.teamChat.membersHere) },
-                                onClick = { menu = false; people = true }
-                            )
-                            if (muted) {
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.NotificationsActive, null, modifier = Modifier.size(18.dp)) },
-                                    text = { Text(L.teams.teamChat.unmute) },
-                                    onClick = { menu = false; TeamCore.muteChat(chatId, 0) }
-                                )
-                            } else {
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.NotificationsOff, null, modifier = Modifier.size(18.dp)) },
-                                    text = { Text(L.teams.teamChat.muteFor1Hour) },
-                                    onClick = { menu = false; TeamCore.muteChat(chatId, System.currentTimeMillis() + 3_600_000) }
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.NotificationsOff, null, modifier = Modifier.size(18.dp)) },
-                                    text = { Text(L.teams.teamChat.muteFor8Hours) },
-                                    onClick = { menu = false; TeamCore.muteChat(chatId, System.currentTimeMillis() + 8 * 3_600_000) }
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.NotificationsOff, null, modifier = Modifier.size(18.dp)) },
-                                    text = { Text(L.teams.teamChat.muteUntilIUnmute) },
-                                    onClick = { menu = false; TeamCore.muteChat(chatId, Long.MAX_VALUE) }
-                                )
-                            }
-                            if (onOpenDrawer != null) {
-                                DropdownMenuItem(
-                                    leadingIcon = { TeamsEmblemIcon(18.dp, TeamsAccent) },
-                                    text = { Text(L.teams.teamChat.openTeamsHub) },
-                                    onClick = { menu = false; TeamsNav.open() }
-                                )
-                            }
-                            if (chat.kind != ChatKind.TEAM) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)) },
-                                    text = { Text(L.teams.teamChat.deleteChat, color = MaterialTheme.colorScheme.error) },
-                                    onClick = { menu = false; confirmDelete = true }
-                                )
-                            }
+                    if (chat.kind != ChatKind.TEAM) {
+                        ChatMenuDivider()
+                        ChatMenuRow(L.teams.teamChat.deleteChat, Icons.Outlined.DeleteOutline, danger = true) {
+                            close()
+                            confirmDelete = true
                         }
                     }
                 }
-            )
-        }
-    ) { innerPadding ->
-        TeamChatContent(
-            chatId = chatId,
-            isVisible = isVisible,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
-                .imePadding(),
-            vm = vm,
-            onScrolledChanged = { scrolledUnder = it }
+            }
         )
     }
 
@@ -407,18 +307,12 @@ private fun MembersControlSheet(chatId: String, vm: ChatViewModel?, onDismiss: (
     val version by TeamCore.version.collectAsState()
     val chat = remember(chatId, version) { TeamCore.chat(chatId) } ?: return
     val members = remember(chat.memberIds, version) { chat.memberIds.mapNotNull { TeamCore.member(it) } }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    ChatPickerSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .padding(bottom = 16.dp)
         ) {
@@ -520,7 +414,7 @@ private fun MembersControlSheet(chatId: String, vm: ChatViewModel?, onDismiss: (
                         // 1-tap jump to edit member's model / provider / agent
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (h != null && !h.ok && !m.paused) TeamsAccent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            color = if (h != null && !h.ok && !m.paused) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable(role = Role.Button) {
@@ -535,7 +429,7 @@ private fun MembersControlSheet(chatId: String, vm: ChatViewModel?, onDismiss: (
                                 Icon(
                                     imageVector = Icons.Outlined.Tune,
                                     contentDescription = L.teams.teamChat.editModel,
-                                    tint = if (h != null && !h.ok && !m.paused) TeamsAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (h != null && !h.ok && !m.paused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
@@ -543,7 +437,7 @@ private fun MembersControlSheet(chatId: String, vm: ChatViewModel?, onDismiss: (
                                     text = L.teams.teamChat.editModel,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = if (h != null && !h.ok && !m.paused) TeamsAccent else MaterialTheme.colorScheme.onSurface
+                                    color = if (h != null && !h.ok && !m.paused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -560,370 +454,277 @@ private fun MembersControlSheet(chatId: String, vm: ChatViewModel?, onDismiss: (
     }
 }
 
-/**
- * The polished group/team chat feed, live working indicator, @mention bar, and Claude/AntiGem-style rounded composer.
- * Shared by [TeamChatMainScaffold], [TeamChatPage], and [TeamPage].
- */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+private const val GROUP_PAGE = 60
+private data class GroupWindow(val lines: List<ChatLine>, val older: Boolean, val newer: Long?)
+
+// Shift half a page so LazyColumn can retain a visible message by its sequence key.
+// A null newer boundary means the next move returns to the live tail.
+private fun groupWindow(id: String, before: Long): GroupWindow {
+    val db = TeamCore.db
+    val rows = db.lines(id, limit = GROUP_PAGE + 1, beforeSeq = before)
+    val next = if (before == Long.MAX_VALUE) null else db.newerBoundary(id, before, GROUP_PAGE / 2)
+    return GroupWindow(rows.takeLast(GROUP_PAGE), rows.size > GROUP_PAGE, next)
+}
+
 @Composable
-fun TeamChatContent(
+private fun quotedLine(id: String, seq: Long?, lines: List<ChatLine>): ChatLine? {
+    if (seq == null) return null
+    lines.firstOrNull { it.seq == seq }?.let { return it }
+    return key(id, seq) {
+        produceState<ChatLine?>(null) {
+            value = withContext(Dispatchers.IO) { TeamCore.db.line(seq)?.takeIf { it.chatId == id } }
+        }.value
+    }
+}
+
+/** Shared feed for the drawer, standalone group or side chat, and a team's Chat tab. */
+@Composable
+internal fun TeamChatContent(
     chatId: String,
     isVisible: Boolean,
-    modifier: Modifier = Modifier,
-    vm: ChatViewModel? = null,
-    onScrolledChanged: ((Boolean) -> Unit)? = null
+    vm: ChatViewModel?,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    header: @Composable () -> Unit,
+    introduction: (@Composable () -> Unit)? = null,
+    historyOpen: Boolean = false,
+    onBottomAreaTopChanged: (Float?) -> Unit = {}
 ) {
     val version by TeamCore.version.collectAsState()
-    val speakingMap by ChatEngine.speaking.collectAsState()
-    val queuedMap by ChatEngine.queued.collectAsState()
     val chat = remember(chatId, version) { TeamCore.chat(chatId) } ?: return
-    val lines = remember(chatId, version) { TeamCore.lines(chatId) }
-    val chatMembers = remember(chat.memberIds, version) { chat.memberIds.mapNotNull { TeamCore.member(it) } }
-    val speaking = speakingMap[chatId]?.let { TeamCore.member(it) }
-    val queued = queuedMap[chatId].orEmpty()
-    val listState = rememberLazyListState()
-    var input by remember(chatId) { mutableStateOf(TextFieldValue()) }
-    val text = input.text
+    var before by rememberSaveable(chatId) { mutableStateOf(Long.MAX_VALUE) }
+    var jump by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf<Long?>(null) }
+    val loaded by produceState<Pair<Long, GroupWindow>?>(null, chatId, before, version) {
+        value = before to withContext(Dispatchers.IO) { groupWindow(chatId, before) }
+    }
+    val (boundary, page) = loaded ?: return
+    val lines = page.lines
+    val latest = boundary == Long.MAX_VALUE
+    var work by remember { mutableStateOf<WorkTarget?>(null) }
+    work?.let { MemberWorkSheet(it) { work = null } }
+    val members = remember(chat.memberIds, version) { chat.memberIds.mapNotNull { TeamCore.member(it) } }
+    // Target a separate end marker so even a reply taller than the viewport ends above the input.
+    val tail = lines.size.coerceAtLeast(1) + (if (introduction == null) 0 else 1) + (if (page.older) 1 else 0) + (if (latest) 0 else 1)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (lines.isEmpty()) 0 else tail)
+    val scope = rememberCoroutineScope()
+    val input = rememberTextFieldState()
     val focus = remember { FocusRequester() }
-    var replyTo by remember(chatId) { mutableStateOf<ChatLine?>(null) }
-    var mentionBarForced by remember(chatId) { mutableStateOf(false) }
-    val context = LocalContext.current
-
-    val lastWord = text.take(input.selection.min).takeLastWhile { !it.isWhitespace() }
-    val typingMention = lastWord.startsWith("@")
+    var replySeq by rememberSaveable { mutableStateOf<Long?>(null) }
+    var mentionBarForced by remember { mutableStateOf(false) }
     fun mention(name: String) {
-        input = insertMention(input, name)
+        val updated = insertMention(TextFieldValue(input.text.toString(), input.selection), name)
+        input.edit {
+            replace(0, length, updated.text)
+            selection = updated.selection
+        }
         mentionBarForced = false
         focus.requestFocus()
     }
 
-    val canScrollUp by remember(listState) { derivedStateOf { listState.canScrollBackward } }
-    LaunchedEffect(canScrollUp) { onScrolledChanged?.invoke(canScrollUp) }
-
+    DisposableEffect(Unit) {
+        val detach = ChatReadAloud.attachHost()
+        onDispose(detach)
+    }
     DisposableEffect(chatId, isVisible) {
         if (isVisible) TeamsNav.viewing(chatId)
         onDispose { TeamsNav.notViewing(chatId) }
     }
-    LaunchedEffect(lines.size, isVisible) {
-        if (lines.isNotEmpty()) listState.animateScrollToItem(lines.size - 1)
-        if (isVisible) {
+    val newest = lines.lastOrNull()?.seq
+    LaunchedEffect(boundary) {
+        val seq = anchor ?: return@LaunchedEffect
+        val index = lines.indexOfFirst { it.seq == seq }
+        if (!jump && index >= 0) {
+            listState.requestScrollToItem(index + (if (introduction == null) 0 else 1) + (if (page.older) 1 else 0))
+        }
+        anchor = null
+    }
+    LaunchedEffect(latest, jump) {
+        if (latest && jump) {
+            listState.requestScrollToItem(tail)
+            jump = false
+        }
+    }
+    LaunchedEffect(newest, isVisible, latest) {
+        if (isVisible && latest) {
             TeamCore.markRead(chatId)
             ai.antigem.data.teams.attention.TeamNotifier.clear(chatId)
         }
     }
-
-    Column(modifier.fillMaxWidth()) {
-        if (chat.kind == ChatKind.SIDE) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = L.teams.teamChat.aSideChatBetweenColleaguesYou,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+    // Sample the old viewport before the new rows are measured. A full history
+    // window can receive another message without changing its item count.
+    var previous by remember { mutableStateOf(newest) }
+    if (newest != previous) {
+        val follow = previous == null || (!listState.canScrollForward && !listState.isScrollInProgress)
+        SideEffect {
+            previous = newest
+            if (follow && latest && newest != null && anchor == null) listState.requestScrollToItem(tail)
+        }
+    }
+    BackHandler(enabled = isVisible && expanded) { onExpandedChange(false) }
+    LaunchedEffect(expanded) { if (expanded) onBottomAreaTopChanged(null) }
+    val reply = quotedLine(chatId, replySeq, lines)
+    val backdrop = LocalChatPage.current
+    CompositionLocalProvider(LocalChatPage provides backdrop.takeUnless { expanded }) {
+        ChatFrame(
+            expanded = expanded, listState = listState, historyOpen = historyOpen,
+            header = { if (!expanded) header() }, suggestions = {},
+            footer = {
+                TeamChatComposer(
+                    chat, members, input, focus, expanded, onExpandedChange, reply,
+                    cancelReply = { replySeq = null }, mentionBarForced = mentionBarForced,
+                    toggleMentions = { mentionBarForced = !mentionBarForced }, mention = ::mention,
+                    onPosted = {
+                        replySeq = null
+                        mentionBarForced = false
+                        onExpandedChange(false)
+                        before = Long.MAX_VALUE
+                        jump = true
+                    }
                 )
             }
-        }
-
-        // Message list / polished empty state
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = listState,
-            contentPadding = PaddingValues(top = 10.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            if (lines.isEmpty()) {
-                item(key = "empty_welcome") {
-                    TeamChatEmptyState(
-                        chat = chat,
-                        members = chatMembers,
-                        onPickMention = ::mention
-                    )
-                }
-            }
-            items(lines, key = { it.seq }) { l ->
-                LineRow(l = l, all = lines, vm = vm, onReply = { replyTo = l })
-            }
-        }
-
-        // Live working / speaking pill
-        AnimatedVisibility(
-            visible = speaking != null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            speaking?.let { sp ->
-                val pulse = rememberInfiniteTransition(label = "speakingPulse")
-                val dotAlpha by pulse.animateFloat(
-                    initialValue = 0.35f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                    label = "dotAlpha"
-                )
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+        ) { edges ->
+            val bounce = rememberBouncyLazyScroll(listState, edgeFeedback = true)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // The blank conversation shares the list so a long row of mentions can scroll.
+                val compact = maxHeight < 420.dp
+                val welcomeHeight = if (introduction == null) (maxHeight - 25.dp).coerceAtLeast(0.dp) else 0.dp
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().then(edges.listModifier()).then(bounce.modifier),
+                    state = listState, contentPadding = edges.contentPadding,
+                    userScrollEnabled = bounce.userScrollEnabled, overscrollEffect = bounce.overscrollEffect
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MemberFace(sp, 24.dp, FaceState.WORKING)
-                        Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(AppColors.success.copy(alpha = dotAlpha)))
-                        Spacer(Modifier.width(6.dp))
-                        val busyElsewhere = TeamCore.stateLine(sp.id).let { it != "in ${chat.title}" && it.startsWith("in ") }
-                        Text(
-                            text = if (busyElsewhere) L.teams.teamChat.nameWillAnswerWhenFreeState(sp.name, TeamCore.stateLine(sp.id))
-                            else L.teams.teamChat.nameIsAnswering(sp.name),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable(role = Role.Button) { ChatEngine.stop(chatId) }
-                        ) {
-                            Text(
-                                text = L.teams.teamChat.stop,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                    if (introduction != null) item("office") { introduction() }
+                    if (lines.isEmpty()) item("empty") {
+                        Box(Modifier.fillMaxWidth().heightIn(min = welcomeHeight), contentAlignment = Alignment.Center) {
+                            TeamChatEmptyState(chat, members, compact, ::mention)
                         }
                     }
-                }
-            }
-        }
-
-        // Queued user messages
-        if (queued.isNotEmpty()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(queued.size) { i ->
-                    AssistChip(
-                        onClick = { ChatEngine.dropQueued(chatId, i) },
-                        label = { Text(queued[i].take(40), maxLines = 1, fontSize = 12.sp) },
-                        trailingIcon = {
-                            Icon(Icons.Outlined.Close, contentDescription = L.teams.teamChat.removeFromTheQueue, modifier = Modifier.size(15.dp))
+                    if (page.older) item("older") {
+                        TextButton(onClick = {
+                            anchor = lines.first().seq
+                            before = lines[GROUP_PAGE / 2].seq
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(L.teams.teamChat.older)
                         }
-                    )
+                    }
+                    itemsIndexed(lines, key = { _, line -> line.seq }) { index, line ->
+                        CompositionLocalProvider(LocalChatType provides ChatType.answer) {
+                            val prev = lines.getOrNull(index - 1)
+                            val grouped = prev != null && prev.speaker == line.speaker && line.createdAt - prev.createdAt in 0L..180_000L
+                            LineRow(line, lines, grouped, onWork = { work = it }, onReply = { replySeq = line.seq })
+                        }
+                    }
+                    if (!latest) item("newer") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            TextButton(onClick = {
+                                anchor = lines.lastOrNull()?.seq
+                                before = page.newer ?: Long.MAX_VALUE
+                            }) { Text(L.teams.teamChat.newer) }
+                            TextButton(onClick = { before = Long.MAX_VALUE; jump = true }) { Text(L.teams.teamChat.latest) }
+                        }
+                    }
+                    item("tail") { Spacer(Modifier.height(1.dp)) }
                 }
             }
+            ChatJumpButton(listState, expanded, onBottomAreaTopChanged, promptNavigation = {}) {
+                if (latest) scope.launch { listState.scrollToItem(tail) }
+                else { before = Long.MAX_VALUE; jump = true }
+            }
         }
+    }
+}
 
-        // @mention suggestions (when typing @ or when toggled by the @ button)
-        val showMentions = typingMention || mentionBarForced
-        AnimatedVisibility(
-            visible = showMentions && chatMembers.isNotEmpty(),
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            val query = if (typingMention) lastWord.drop(1) else ""
-            val filteredMembers = chatMembers.filter { it.name.startsWith(query, ignoreCase = true) }
-            val showAll = "all".startsWith(query, ignoreCase = true)
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+@Composable
+private fun TeamChatComposer(
+    chat: TeamChat,
+    members: List<Member>,
+    input: TextFieldState,
+    focus: FocusRequester,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    reply: ChatLine?,
+    cancelReply: () -> Unit,
+    mentionBarForced: Boolean,
+    toggleMentions: () -> Unit,
+    mention: (String) -> Unit,
+    onPosted: () -> Unit
+) {
+    val chatId = chat.id
+    val speakingMap by ChatEngine.speaking.collectAsState()
+    val queuedMap by ChatEngine.queued.collectAsState()
+    val active by MemberWork.running.collectAsState()
+    val speaking = TeamCore.member(active[chatId]?.memberId ?: speakingMap[chatId])
+    val text = input.text.toString()
+    val lastWord = text.take(input.selection.min).takeLastWhile { !it.isWhitespace() }
+    val typingMention = lastWord.startsWith("@")
+    val task = text.trimStart().startsWith("/task ", ignoreCase = true)
+    val action = when {
+        text.isBlank() -> if (speaking == null) ComposerAction.Inactive else ComposerAction.Stop
+        speaking != null && !task -> ComposerAction.Queue
+        else -> ComposerAction.Send
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val accessoryLimit = minOf(maxHeight * .6f, (maxHeight - 120.dp - embeddedTabHeight()).coerceAtLeast(0.dp))
+        Column(Modifier.fillMaxWidth().then(if (expanded) Modifier.fillMaxHeight() else Modifier)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = accessoryLimit)
+                .verticalScroll(rememberScrollState(), reverseScrolling = true)) {
+                ChatReadAloudBar(visible = !expanded)
+                TeamChatAccessories(
+                    chat, members, speaking, queuedMap[chatId].orEmpty(),
+                    lastWord, mentionBarForced, mention, reply, cancelReply
+                )
+            }
+            ComposerPanel(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = expanded),
+                expanded = expanded, topPadding = 14.dp, voice = false, cancelling = false
             ) {
-                items(filteredMembers, key = { it.id }) { m ->
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(role = Role.Button) {
-                                mention(m.name)
-                            }
-                    ) {
+                ComposerEditor(
+                    state = input, hint = L.teams.teamChat.messagePlaceholder(chat.title),
+                    requester = focus, paste = Modifier, expanded = expanded, onExpandedChange = onExpandedChange,
+                    voice = false, cancelling = false, pickerVisible = false, restoreEditor = false,
+                    modifier = Modifier.weight(1f, fill = expanded)
+                )
+                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = toggleMentions) {
+                        Icon(Icons.Outlined.AlternateEmail, L.teams.teamChat.mention,
+                            tint = if (mentionBarForced || typingMention) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface)
+                    }
+                    Box(Modifier.weight(1f)) {
                         Row(
-                            modifier = Modifier.padding(start = 5.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                            Modifier.height(48.dp).clip(RoundedCornerShape(20.dp))
+                                .clickable(role = Role.Button) {
+                                    if (!task) {
+                                        val command = "/task " + text.trimStart()
+                                        input.edit {
+                                            replace(0, length, command)
+                                            selection = TextRange(command.length)
+                                        }
+                                    }
+                                    focus.requestFocus()
+                                },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            MemberFace(m, 20.dp)
+                            val ink = if (task) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            Icon(Icons.AutoMirrored.Outlined.Assignment, null, Modifier.size(20.dp), tint = ink)
                             Spacer(Modifier.width(6.dp))
-                            Text("@${m.name}", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                            Text(L.teams.teamChat.taskShortcut, style = ChatType.effort, color = ink,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                }
-                if (showAll) {
-                    item(key = "mention_all") {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = TeamsAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, TeamsAccent.copy(alpha = 0.4f)),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable(role = Role.Button) {
-                                    mention("all")
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TeamsEmblemIcon(15.dp, TeamsAccent)
-                                Spacer(Modifier.width(5.dp))
-                                Text("@all", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = TeamsAccent)
-                            }
+                    if (speaking != null && action != ComposerAction.Stop) {
+                        ComposerButton(ComposerAction.Stop, null, false, Modifier.size(48.dp)) {
+                            ChatEngine.stop(chatId)
                         }
                     }
-                }
-            }
-        }
-
-        // Reply preview bar
-        AnimatedVisibility(
-            visible = replyTo != null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            replyTo?.let { r ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 3.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(TeamsAccent))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = L.teams.teamChat.replyingToSpeakernameValue(speakerName(r), r.text.take(60)),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        IconButton(onClick = { replyTo = null }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Close, contentDescription = L.teams.teamChat.cancelReply, modifier = Modifier.size(15.dp))
+                    ComposerButton(action, null, false, Modifier.size(48.dp)) {
+                        if (action == ComposerAction.Stop) ChatEngine.stop(chatId)
+                        else if (text.isNotBlank()) {
+                            ChatEngine.postUser(chatId, text.trim(), reply?.seq)
+                            input.edit { replace(0, length, "") }
+                            onPosted()
                         }
-                    }
-                }
-            }
-        }
-
-        // Unified rounded composer container matching AntiGem's ChatInputBar
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-                BasicTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    textStyle = TextStyle(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp
-                    ),
-                    cursorBrush = SolidColor(ClaudeTerracotta),
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    decorationBox = { inner ->
-                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
-                            if (text.isEmpty()) {
-                                Text(
-                                    text = L.teams.teamChat.messagePlaceholder(chat.title),
-                                    fontSize = 15.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            inner()
-                        }
-                    }
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // @ mention quick chip
-                    ComposerToolPill(
-                        icon = Icons.Outlined.AlternateEmail,
-                        label = L.teams.teamChat.mention,
-                        active = mentionBarForced || typingMention,
-                        onClick = { mentionBarForced = !mentionBarForced }
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    // /task quick chip
-                    ComposerToolPill(
-                        icon = Icons.AutoMirrored.Outlined.Assignment,
-                        label = L.teams.teamChat.taskShortcut,
-                        active = text.trimStart().startsWith("/task", ignoreCase = true),
-                        onClick = {
-                            if (!text.trimStart().startsWith("/task ", ignoreCase = true)) {
-                                val task = "/task " + text.trimStart()
-                                input = TextFieldValue(task, TextRange(task.length))
-                            }
-                        }
-                    )
-                    Spacer(Modifier.weight(1f))
-
-                    // Circular Send / Stop button matching ChatInputBar
-                    val canSend = text.isNotBlank()
-                    val showStop = !canSend && speaking != null
-                    val btnColor = when {
-                        showStop -> MaterialTheme.colorScheme.error
-                        canSend -> ClaudeTerracotta
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                    }
-                    val iconTint = when {
-                        showStop || canSend -> Color.White
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(btnColor)
-                            .clickable(enabled = canSend || showStop, role = Role.Button) {
-                                if (showStop) {
-                                    ChatEngine.stop(chatId)
-                                } else if (canSend) {
-                                    ChatEngine.postUser(chatId, text.trim(), replyTo?.seq)
-                                    input = TextFieldValue()
-                                    replyTo = null
-                                    mentionBarForced = false
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (showStop) Icons.Default.Stop else Icons.Default.ArrowUpward,
-                            contentDescription = if (showStop) L.teams.teamChat.stop else L.teams.teamChat.send,
-                            tint = iconTint,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
             }
@@ -932,37 +733,197 @@ fun TeamChatContent(
 }
 
 @Composable
-private fun ComposerToolPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit
+private fun TeamChatAccessories(
+    chat: TeamChat, chatMembers: List<Member>, speaking: Member?, queued: List<String>,
+    lastWord: String, mentionBarForced: Boolean, mention: (String) -> Unit,
+    replyTo: ChatLine?, cancelReply: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (active) TeamsAccent.copy(alpha = 0.15f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-        border = if (active) BorderStroke(1.dp, TeamsAccent.copy(alpha = 0.45f)) else null,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .clickable(role = Role.Button, onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
+    val chatId = chat.id
+    val typingMention = lastWord.startsWith("@")
+    if (chat.kind == ChatKind.SIDE) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (active) TeamsAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp)
+            Text(L.teams.teamChat.aSideChatBetweenColleaguesYou, style = ChatType.section,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+        }
+    }
+    val running by MemberWork.running.collectAsState()
+    var peek by remember(chatId) { mutableStateOf<WorkTarget?>(null) }
+    peek?.let { MemberWorkSheet(it) { peek = null } }
+    // Live working / speaking pill
+    AnimatedVisibility(
+        visible = speaking != null,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        speaking?.let { sp ->
+            val active = running[chatId]?.takeIf { it.memberId == sp.id }
+            val pulse = rememberInfiniteTransition(label = "speakingPulse")
+            val dotAlpha by pulse.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "dotAlpha"
             )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = label,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (active) TeamsAccent else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .then(if (active == null) Modifier else Modifier.clickable(role = Role.Button) {
+                        peek = WorkTarget(active.sessionId)
+                    })
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MemberFace(sp, 24.dp, FaceState.WORKING)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(AppColors.success.copy(alpha = dotAlpha)))
+                    Spacer(Modifier.width(6.dp))
+                    if (active != null) {
+                        WorkStatus(active, sp.name, Modifier.weight(1f))
+                        Icon(Icons.Outlined.ChevronRight, L.teams.teamChat.work)
+                        return@Row
+                    }
+                    val busyElsewhere = TeamCore.stateLine(sp.id).let { it != "in ${chat.title}" && it.startsWith("in ") }
+                    Text(
+                        text = if (busyElsewhere) L.teams.teamChat.nameWillAnswerWhenFreeState(sp.name, TeamCore.stateLine(sp.id))
+                        else L.teams.teamChat.nameIsAnswering(sp.name),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+
+    // Queued user messages
+    if (queued.isNotEmpty()) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(queued.size) { i ->
+                AssistChip(
+                    onClick = { ChatEngine.dropQueued(chatId, i) },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    label = { Text(queued[i].take(40), maxLines = 1, fontSize = 12.sp) },
+                    trailingIcon = {
+                        Icon(Icons.Outlined.Close, contentDescription = L.teams.teamChat.removeFromTheQueue, modifier = Modifier.size(15.dp))
+                    }
+                )
+            }
+        }
+    }
+
+    // @mention suggestions (when typing @ or when toggled by the @ button)
+    val showMentions = typingMention || mentionBarForced
+    AnimatedVisibility(
+        visible = showMentions && chatMembers.isNotEmpty(),
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        val query = if (typingMention) lastWord.drop(1) else ""
+        val filteredMembers = chatMembers.filter { it.name.startsWith(query, ignoreCase = true) }
+        val showAll = "all".startsWith(query, ignoreCase = true)
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(filteredMembers, key = { it.id }) { m ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(role = Role.Button) {
+                            mention(m.name)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 5.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MemberFace(m, 20.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text("@${m.name}", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            if (showAll) {
+                item(key = "mention_all") {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(role = Role.Button) {
+                                mention("all")
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TeamsEmblemIcon(15.dp, MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(5.dp))
+                            Text("@all", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Reply preview bar
+    AnimatedVisibility(
+        visible = replyTo != null,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        replyTo?.let { r ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 3.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.width(3.dp).height(20.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = L.teams.teamChat.replyingToSpeakernameValue(speakerName(r), r.text.take(60)),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    IconButton(onClick = cancelReply, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Outlined.Close, contentDescription = L.teams.teamChat.cancelReply, modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -972,16 +933,17 @@ private fun ComposerToolPill(
 private fun TeamChatEmptyState(
     chat: TeamChat,
     members: List<Member>,
+    compact: Boolean,
     onPickMention: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 48.dp),
+            .widthIn(max = 620.dp).fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = if (compact) 12.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        StackedMemberFaces(faces = members, size = 56.dp)
-        Spacer(Modifier.height(14.dp))
+        StackedMemberFaces(faces = members, size = if (compact) 52.dp else 68.dp)
+        Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
         Text(
             text = chat.title,
             fontSize = 20.sp,
@@ -995,7 +957,7 @@ private fun TeamChatEmptyState(
             else L.teams.teamChat.writeToStartNameAsksOne,
             fontSize = 13.5.sp,
             lineHeight = 19.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
         if (members.isNotEmpty()) {
@@ -1026,8 +988,8 @@ private fun TeamChatEmptyState(
                 if (members.size > 1) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = TeamsAccent.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, TeamsAccent.copy(alpha = 0.4f)),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable(role = Role.Button) { onPickMention("all") }
@@ -1036,7 +998,7 @@ private fun TeamChatEmptyState(
                             text = "@all",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = TeamsAccent,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
@@ -1052,14 +1014,14 @@ private fun speakerName(l: ChatLine) = when (l.speaker) {
     else -> TeamCore.member(l.speaker)?.name ?: L.teams.teamChat.aFormerMember
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun LineRow(l: ChatLine, all: List<ChatLine>, vm: ChatViewModel?, onReply: () -> Unit) {
+private fun LineRow(l: ChatLine, all: List<ChatLine>, grouped: Boolean, onWork: (WorkTarget) -> Unit, onReply: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var showActions by remember { mutableStateOf(false) }
     var tellWrong by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val replied = l.replyTo?.let { r -> all.firstOrNull { it.seq == r } }
+    val replied = quotedLine(l.chatId, l.replyTo, all)
 
     when (l.speaker) {
         "core" -> if (l.taskRef != null) {
@@ -1077,7 +1039,7 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, vm: ChatViewModel?, onRepl
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.Assignment, contentDescription = null, tint = TeamsAccent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Outlined.Assignment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = l.text,
@@ -1118,27 +1080,27 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, vm: ChatViewModel?, onRepl
         "user" -> Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                .padding(start = 48.dp, end = 16.dp, top = if (grouped) 2.dp else 12.dp, bottom = 2.dp),
             horizontalAlignment = Alignment.End
         ) {
             Box {
                 Column(
                     modifier = Modifier
-                        .widthIn(max = 320.dp)
-                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .widthIn(max = 520.dp)
+                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 4.dp))
+                        .background(AppColors.userBubble)
                         .combinedClickable(
                             onClick = { showActions = !showActions },
                             onLongClick = { menu = true }
                         )
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.5.dp)
                 ) {
                     replied?.let {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(bottom = 4.dp)
                         ) {
-                            Box(Modifier.width(2.5.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(TeamsAccent))
+                            Box(Modifier.width(2.5.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "${speakerName(it)}: ${it.text.take(40)}",
@@ -1151,13 +1113,14 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, vm: ChatViewModel?, onRepl
                     }
                     Text(
                         text = l.text,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
+                        style = ChatType.user,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 LineMenu(menu, l, onDismiss = { menu = false }, onReply = onReply, onTellWrong = {}, context = context)
             }
+            Text(shortLineTime(l.createdAt), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp))
             AnimatedVisibility(visible = showActions, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Row(
                     modifier = Modifier.padding(top = 4.dp, end = 2.dp),
@@ -1176,80 +1139,58 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, vm: ChatViewModel?, onRepl
 
         else -> {
             val m = TeamCore.member(l.speaker)
-            val agentColor = m?.agentKind?.accent() ?: TeamsAccent
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        onClick = { showActions = !showActions },
-                        onLongClick = { menu = true }
-                    )
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-            ) {
-                // Member header row: face + name + subtle role/agent badge + relative time
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (m != null) MemberFace(m, 26.dp) else Spacer(Modifier.size(26.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = m?.name ?: L.teams.teamChat.aFormerMember,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (m != null) {
-                        val badge = m.role.ifBlank { MemberHealth.agentName(m.agentKind) }
-                        Spacer(Modifier.width(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = agentColor.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = badge,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = agentColor,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
+            val agentColor = m?.agentKind?.accent() ?: MaterialTheme.colorScheme.primary
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp,
+                top = if (grouped) 2.dp else 12.dp, bottom = 2.dp)) {
+                if (!grouped && m != null) MemberFace(m, 32.dp) else Spacer(Modifier.width(32.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    Column(Modifier.widthIn(max = 520.dp)) {
+                        if (!grouped) Text(m?.name ?: L.teams.teamChat.aFormerMember,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 3.dp),
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            color = agentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val body = remember(l.text, m?.name) {
+                            if (m == null) l.text else l.text.removePrefix("[${m.name}]")
+                                .trimStart().removePrefix("${m.name}: ").ifBlank { l.text }
                         }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = shortLineTime(l.createdAt),
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                    )
-                }
-
-                // Editorial message body (matches MessageBubble assistant typography)
-                Box(modifier = Modifier.fillMaxWidth().padding(start = 34.dp, top = 4.dp)) {
-                    Column(Modifier.fillMaxWidth()) {
-                        ai.antigem.ui.components.MarkdownContent(content = l.text)
-
-                        l.digest?.let { digest ->
-                            Spacer(Modifier.height(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Build,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = digest,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                        val shape = RoundedCornerShape(topStart = 4.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp)
+                        Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .combinedClickable(onClick = { showActions = !showActions }, onLongClick = { menu = true })
+                            .padding(horizontal = 16.dp, vertical = 10.5.dp)) {
+                            val block = remember(body) {
+                                '\n' in body || body.startsWith("#") || body.startsWith("> ") ||
+                                    body.startsWith("- ") || "```" in body || "![" in body || "<" in body || "://" in body
+                            }
+                            if (block) ai.antigem.ui.components.MarkdownContent(content = body)
+                            else ai.antigem.ui.components.FormattedInlineText(text = body, style = ChatType.answer.body)
+                        }
+                        FlowRow(
+                            modifier = Modifier.padding(start = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (body.isNotBlank()) {
+                                MessageReadAloudControls(
+                                    messageId = "teams:${l.chatId}:${l.seq}",
+                                    content = body
+                                )
+                            }
+                            Text(shortLineTime(l.createdAt), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val session = l.workSession
+                            if (session != null || l.digest != null) {
+                                Row(Modifier.clip(RoundedCornerShape(10.dp))
+                                    .then(if (session == null) Modifier else Modifier.clickable(role = Role.Button) {
+                                        onWork(WorkTarget(session, l.seq))
+                                    }).padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Outlined.Build, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val info = l.digest?.removePrefix("What it did: ") ?: L.teams.teamChat.work
+                                    Text(if (l.workMs > 0) "${workTime(l.workMs)} · $info" else info,
+                                        Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (session != null) Icon(Icons.Outlined.ChevronRight, L.teams.teamChat.work, Modifier.size(14.dp))
                                 }
                             }
                         }
@@ -1345,7 +1286,7 @@ private fun SmallActionIcon(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = if (active) TeamsAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
             modifier = Modifier.size(15.dp)
         )
     }
@@ -1353,16 +1294,9 @@ private fun SmallActionIcon(
 
 private fun shortLineTime(at: Long): String {
     if (at <= 0L) return ""
-    val diff = (System.currentTimeMillis() - at).coerceAtLeast(0L)
-    val mins = diff / 60_000L
-    val hours = diff / 3_600_000L
-    val days = diff / 86_400_000L
-    return when {
-        mins < 1 -> "now"
-        hours < 1 -> "${mins}m"
-        days < 1 -> "${hours}h"
-        else -> "${days}d"
-    }
+    val date = java.util.Date(at)
+    return if (android.text.format.DateUtils.isToday(at)) java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(date)
+    else java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(date)
 }
 
 /** Long-press → "Tell Raj what was wrong": a short correction kept for the member's next turn (nothing runs now). */
@@ -1391,7 +1325,7 @@ private fun TellWrongDialog(name: String, onDismiss: () -> Unit, onSend: (String
 
 @Composable
 private fun LineMenu(open: Boolean, l: ChatLine, onDismiss: () -> Unit, onReply: () -> Unit, onTellWrong: () -> Unit, context: android.content.Context) {
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss, shape = RoundedCornerShape(12.dp)) {
+    AppDropdownMenu(expanded = open, onDismissRequest = onDismiss, shape = RoundedCornerShape(12.dp)) {
         TeamCore.member(l.speaker)?.let { m ->
             val g = ai.antigem.data.teams.growth.Growth
             if (l.reactions != "up") DropdownMenuItem(text = { Text(L.teams.teamChat.good) }, onClick = { onDismiss(); g.react(l.seq, "up") })

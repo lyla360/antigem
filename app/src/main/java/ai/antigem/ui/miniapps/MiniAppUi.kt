@@ -1,5 +1,6 @@
 package ai.antigem.ui.miniapps
 
+import ai.antigem.ui.components.AppModalBottomSheet
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -35,7 +36,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -168,7 +168,7 @@ fun NativeDialogHost(d: NativeDialog) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionSheet(title: String, items: List<NativeDialog.SheetItem>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             items.forEach { item ->
@@ -325,7 +325,7 @@ fun ConsoleSheet(appId: String, onEval: (String, (String) -> Unit) -> Unit, onDe
     var input by remember { mutableStateOf("") }
     val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     LaunchedEffect(entries.size) { if (entries.isNotEmpty()) list.scrollToItem(entries.size - 1) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(L.miniapps.miniAppUi.console, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -385,7 +385,7 @@ fun AppInfoSheet(app: MiniApp, onDismiss: () -> Unit, onClearData: () -> Unit) {
     var confirmOff by remember { mutableStateOf<String?>(null) }
     val states = remember(tick) { MiniAppPermissions.all(context, app) }
     val icon = remember(app) { MiniApps.iconBitmap(app, 160).asImageBitmap() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(icon, null, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)))
@@ -589,19 +589,11 @@ private fun BackgroundSection(app: MiniApp, tick: Int, refresh: () -> Unit) {
     }
     if (tasks.length() > 0 || app.backgroundScript != null) {
         Text(L.miniapps.miniAppUi.runsOfMaxRunsPerDay(runs, MiniAppScheduler.MAX_RUNS_PER_DAY), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val pm = context.getSystemService(android.os.PowerManager::class.java)
-        if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
+        if (!ai.antigem.ui.components.rememberBatteryExemption()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.miniapps.miniAppUi.androidMayDelayOrSkipBackground, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                @android.annotation.SuppressLint("BatteryLife")
-                val allow = {
-                    runCatching {
-                        context.startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")))
-                    }
-                    refresh()
-                }
-                TextButton(onClick = allow) { Text(L.common.allow) }
+                TextButton(onClick = { ai.antigem.data.power.BatteryAccess.open(context) }) { Text(L.common.allow) }
             }
         }
     }

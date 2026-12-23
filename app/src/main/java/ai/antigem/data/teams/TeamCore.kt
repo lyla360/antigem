@@ -14,6 +14,7 @@ import ai.antigem.data.teams.safety.TeamNeeds
 import ai.antigem.data.teams.store.TeamFiles
 import ai.antigem.data.teams.chats.ChatRouter as ChatRouterOrder
 import ai.antigem.data.teams.store.TeamsDb
+import ai.antigem.data.teams.store.TeamWorkStore
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.chat.ChatViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -23,11 +24,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+internal data class TeamChatList(
+    val chats: List<TeamChat> = emptyList(),
+    val unread: Map<String, Int> = emptyMap()
+)
 
 /**
  * The Team core (docs/teams/02-runtime.md): the only entry point for Teams' screens and tools. Members and their files,
@@ -43,6 +52,7 @@ object TeamCore {
     internal lateinit var vm: ChatViewModel
     lateinit var files: TeamFiles
         private set
+    internal lateinit var workStore: TeamWorkStore
     internal lateinit var db: TeamsDb
     internal lateinit var engine: EngineRunner
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -84,6 +94,7 @@ object TeamCore {
         vm = viewModel
         TeamSecret.init(app)
         files = TeamFiles.under(LocalEnvironmentManager.getHomeDir(app))
+        workStore = TeamWorkStore(app)
         db = TeamsDb(app, files.dbFile)
         engine = EngineRunner(app, scope, vm)
         // a member's chat on the normal chat screen keeps its persona and tools
@@ -360,6 +371,7 @@ object TeamCore {
         }
         // its chats stay in their agents, hidden: the gate keeps their ids
         val name = member(id)?.name ?: "A member"
+        workStore.deleteMember(id)
         files.deleteMember(id)
         reload()
         db.addActivity("member", "$name left", memberId = id)
@@ -455,6 +467,13 @@ object TeamCore {
 
     fun chats(): List<TeamChat> = if (attached) db.chats() else emptyList()
 
+    // Both chat windows and the new-chat picker share the same database read.
+    internal val chatList by lazy {
+        version.map {
+            if (attached) withContext(Dispatchers.IO) { db.chatList() } else TeamChatList()
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), TeamChatList())
+    }
+
     fun chat(id: String): TeamChat? = if (attached) db.chat(id) else null
 
     fun lines(chatId: String, limit: Int = 300): List<ChatLine> = db.lines(chatId, 0, limit)
@@ -528,6 +547,7 @@ object TeamCore {
     }
 
     fun deleteChat(chatId: String) {
+        workStore.deleteChat(chatId)
         db.deleteChat(chatId)
         bump()
     }
