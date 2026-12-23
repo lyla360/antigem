@@ -151,15 +151,12 @@ internal fun YasmineCompanionCard() {
             avatarStrings.settingsSectionTitle, style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
-        SearchableSetting(
-            SettingsSection.JARVIS_AVATAR, avatarStrings.settingsEnable3d,
-            hint = avatarStrings.settingsEnable3dSub, keywords = "yasmine companion 3d avatar"
-        ) {
-            SettingsSwitch(
-                avatarStrings.settingsEnable3d, P.avatar3dEnabled.state.collectAsState().value,
-                P.avatar3dEnabled::set, hint = avatarStrings.settingsEnable3dSub
-            )
-        }
+        // fork: no SearchableSetting wrapper here - the v3 settings-index task requires L.* titles
+        // and the Yasmine strings live in Avatar3DStrings, so these controls are not settings-searchable
+        SettingsSwitch(
+            avatarStrings.settingsEnable3d, P.avatar3dEnabled.state.collectAsState().value,
+            P.avatar3dEnabled::set, hint = avatarStrings.settingsEnable3dSub
+        )
         val use3d by P.avatar3dEnabled.state.collectAsState()
         if (use3d) {
             OutlinedTextField(
@@ -185,58 +182,38 @@ internal fun YasmineCompanionCard() {
                 }
             }
             val avStyle by P.avatarStyle.state.collectAsState()
-            SearchableSetting(
-                SettingsSection.JARVIS_AVATAR, avatarStrings.styleLabel,
-                keywords = "anime 3d custom companion style"
-            ) {
-                SettingsChoice(
-                    avatarStrings.styleLabel, avStyle,
-                    listOf(
-                        "anime2d" to avatarStrings.styleAnime2d,
-                        "3d" to avatarStrings.style3d,
-                        "custom" to avatarStrings.styleCustom
-                    )
-                ) { nextStyle ->
-                    P.avatarStyle.set(nextStyle)
-                    if (nextStyle == "custom") P.avatarEnabled.set(true)
-                }
-            }
-            SearchableSetting(
-                SettingsSection.JARVIS_AVATAR, avatarStrings.autoFramingLabel,
-                hint = avatarStrings.autoFramingSub, keywords = "auto framing crop head"
-            ) {
-                SettingsSwitch(
-                    avatarStrings.autoFramingLabel, P.avatarAutoFraming.state.collectAsState().value,
-                    P.avatarAutoFraming::set, hint = avatarStrings.autoFramingSub
+            SettingsChoice(
+                avatarStrings.styleLabel, avStyle,
+                listOf(
+                    "anime2d" to avatarStrings.styleAnime2d,
+                    "3d" to avatarStrings.style3d,
+                    "custom" to avatarStrings.styleCustom
                 )
+            ) { nextStyle ->
+                P.avatarStyle.set(nextStyle)
+                if (nextStyle == "custom") P.avatarEnabled.set(true)
             }
+            SettingsSwitch(
+                avatarStrings.autoFramingLabel, P.avatarAutoFraming.state.collectAsState().value,
+                P.avatarAutoFraming::set, hint = avatarStrings.autoFramingSub
+            )
             if (avStyle == "custom") {
                 JarvisHint(avatarStrings.customStyleHint)
             }
-            SearchableSetting(
-                SettingsSection.JARVIS_AVATAR, avatarStrings.themeLabel,
-                keywords = "cyan violet emerald gold aura"
-            ) {
-                SettingsChoice(
-                    avatarStrings.themeLabel, P.avatar3dTheme.state.collectAsState().value,
-                    listOf("cyan" to "Cyan", "violet" to "Violet", "emerald" to "Emerald", "gold" to "Gold"),
-                    P.avatar3dTheme::set
-                )
-            }
-            SearchableSetting(
-                SettingsSection.JARVIS_AVATAR, avatarStrings.sizeLabel,
-                keywords = "small normal large companion size"
-            ) {
-                SettingsChoice(
-                    avatarStrings.sizeLabel, P.avatar3dSize.state.collectAsState().value,
-                    listOf(
-                        "small" to avatarStrings.sizeSmall,
-                        "normal" to avatarStrings.sizeNormal,
-                        "large" to avatarStrings.sizeLarge
-                    ),
-                    P.avatar3dSize::set
-                )
-            }
+            SettingsChoice(
+                avatarStrings.themeLabel, P.avatar3dTheme.state.collectAsState().value,
+                listOf("cyan" to "Cyan", "violet" to "Violet", "emerald" to "Emerald", "gold" to "Gold"),
+                P.avatar3dTheme::set
+            )
+            SettingsChoice(
+                avatarStrings.sizeLabel, P.avatar3dSize.state.collectAsState().value,
+                listOf(
+                    "small" to avatarStrings.sizeSmall,
+                    "normal" to avatarStrings.sizeNormal,
+                    "large" to avatarStrings.sizeLarge
+                ),
+                P.avatar3dSize::set
+            )
         }
         SettingsRule()
         val healing by ai.antigem.data.avatar3d.JarvisAutoHeal.healing.collectAsState()
