@@ -338,10 +338,12 @@ fun MarkdownBlockView(
                 5 -> Triple(13.sp, 6.dp, 2.dp)
                 else -> Triple(12.5.sp, 5.dp, 2.dp)
             }
+            val headingFont = ai.antigem.theme.ArabicChatFonts.headingFamily()
             FormattedInlineText(
                 text = block.text,
                 feedPart = 0L,
                 style = TextStyle(
+                    fontFamily = headingFont,
                     fontSize = fontSize,
                     fontWeight = FontWeight.Bold,
                     color = if (block.level <= 3) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
@@ -2721,8 +2723,13 @@ fun FormattedInlineText(
         MarkdownTextCache.getOrCompute(text, isStrikethrough, isDark, density, fileLinkHandler)
     }
     val isRtl = remember(text) { isRtlText(text) }
-    val resolvedStyle = remember(style, isRtl) {
-        style.copy(textDirection = if (isRtl) TextDirection.Rtl else TextDirection.ContentOrLtr)
+    val bodyFont = ai.antigem.theme.ArabicChatFonts.bodyFamily()
+    val resolvedStyle = remember(style, isRtl, bodyFont) {
+        val targetFont = if (style.fontFamily == null || style.fontFamily == FontFamily.Default) bodyFont else style.fontFamily
+        style.copy(
+            fontFamily = targetFont,
+            textDirection = if (isRtl) TextDirection.Rtl else TextDirection.ContentOrLtr
+        )
     }
 
     CompositionLocalProvider(

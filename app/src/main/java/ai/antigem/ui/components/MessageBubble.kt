@@ -191,6 +191,7 @@ fun MessageBubble(
                             lineHeight = 22.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             style = LocalTextStyle.current.copy(
+                                fontFamily = ai.antigem.theme.ArabicChatFonts.bodyFamily(),
                                 textDirection = if (isUserRtl) TextDirection.Rtl else TextDirection.ContentOrLtr
                             ),
                             onTextLayout = { userFeed?.onTextLayout?.invoke(it) },
@@ -577,6 +578,7 @@ fun UserMessageBubble(
                                 lineHeight = 22.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 style = LocalTextStyle.current.copy(
+                                    fontFamily = ai.antigem.theme.ArabicChatFonts.bodyFamily(),
                                     textDirection = if (isUserRtl) TextDirection.Rtl else TextDirection.ContentOrLtr
                                 ),
                                 maxLines = if (isTextExpanded) Int.MAX_VALUE else 6,

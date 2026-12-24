@@ -2245,6 +2245,9 @@ private fun AppearanceSubScreen(
             }
         }
 
+        // Bundled Arabic & Latin fonts for chat headings and reading
+        ArabicFontsCard(cardBg = cardBg, cardBorder = cardBorder)
+
         // Group Agent Steps Switch: runs of a reply's thinking and tool calls fold into one progress pill
         Surface(
             shape = RoundedCornerShape(12.dp),

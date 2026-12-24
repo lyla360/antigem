@@ -109,6 +109,8 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         ai.antigem.data.media.InlineMediaStore.init(this)
         // the chosen light / dark themes and the custom ones, before the first screen draws
         ai.antigem.theme.ThemeManager.init(this)
+        // bundled Arabic & Latin fonts for chat headings and body text
+        ai.antigem.theme.ArabicChatFonts.init(this)
         // the chat wallpaper choice (the user's picture, if any, loads in the background)
         ai.antigem.theme.ChatWallpaper.init(this)
         // the terminal: the app theme's colors or Termux's own black look (Settings → Terminal)

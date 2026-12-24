@@ -1,9 +1,15 @@
 {
-  "version_code": 169,
-  "version_name": "2.0.9",
+  "version_code": 182,
+  "version_name": "2.1.0",
   "min_supported_version_code": 2,
   "changelog": [
-    "This is the final update for AntiGem v2: development is now shifting to AntiGem v3 (alpha testing starting soon), and the next update will go straight to v3",
+    "Clean signed release built on the light and stable v2.0.9 foundation (no heavy v3 modules or beta UI regressions)",
+    "Restored full original v2 theme system (all built-in and custom themes + wallpapers work smoothly without crashes)",
+    "Added 4 bundled offline Arabic & Latin fonts (Cairo, Tajawal, IBM Plex Sans Arabic, Almarai) with separate heading and body pickers + live preview in Settings → Appearance",
+    "Sidebar shows agent logo icons instead of text badges, with Yasmine companion preserved",
+    "Ported upstream v3.0.0-beta.5/beta.6 stability fixes: Codex OpenSSL transaction install and unattended Termux dpkg --force-confdef/--force-confold handling for Codex & DeepSeek Harness",
+    "Version code bumped to 182 for clean in-place upgrade over previous v2.x and v3.0.0-beta.5–9 builds with identical signing key",
+    "Includes all v2.0.9 features: message queue, Read aloud, redesigned Teams, browser file uploads, tappable links, custom terminal fonts, memory optimizations, and security hardening",
     "Queue follow-up messages while any agent is replying. Edit, reorder or remove messages, pause the queue, or send each one manually",
     "In Settings → Agents → Message queue, choose how long to wait before sending the next message and whether to keep queued messages and attachments after a restart. Restored queues start paused for review",
     "Use Read aloud on a chat reply or selected text. Pause, resume, stop, or change the playback speed from 0.5× to 2×",
