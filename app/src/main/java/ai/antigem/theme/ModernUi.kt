@@ -96,11 +96,21 @@ internal object ModernUi {
             prefs.getInt("liquid_tint", defaults.tint).coerceIn(0, LiquidGlass.MAX_TINT),
         )
         menuMotion = prefs.getBoolean("menu_motion", Build.VERSION.SDK_INT >= 35 && !economical && motionSupported)
-        val savedMarker = prefs.getString("chat_agent_marker", null)
-        // Preserve the chosen identity, never infer a request for project names or timestamps.
+        // Fork old system: agent names, no logos/chips/filter row by default. The rejected
+        // beta.7 layout saved marker/icon choices in these prefs, so reset them once;
+        // after that the user's own Settings choices are respected again.
+        if (!prefs.getBoolean("fork_old_system_reset_v1", false)) {
+            prefs.edit()
+                .putBoolean("history_icons", false)
+                .putBoolean("history_names", true)
+                .putBoolean("history_filter_row", false)
+                .putBoolean("chat_control_chips", false)
+                .putBoolean("fork_old_system_reset_v1", true)
+                .apply()
+        }
         details = SessionDetails(
-            icons = prefs.getBoolean("history_icons", savedMarker == "MONO" || savedMarker == "COLOR"),
-            names = prefs.getBoolean("history_names", savedMarker == "NAME"),
+            icons = prefs.getBoolean("history_icons", false),
+            names = prefs.getBoolean("history_names", true),
             projects = prefs.getBoolean("history_projects", false),
             times = prefs.getBoolean("history_times", false)
         )
