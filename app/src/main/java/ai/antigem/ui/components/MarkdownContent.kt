@@ -240,7 +240,9 @@ fun MarkdownBlockView(
                     color = if (block.level <= 3) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                 ),
                 // TalkBack can jump from heading to heading
-                modifier = (if (ink == null) modifier.padding(top = topPad, bottom = bottomPad) else modifier).semantics { heading() }
+                modifier = modifier.fillMaxWidth().blockMargin(4.dp)
+                    .then(if (ink != null) Modifier.messagePanel() else Modifier)
+                    .padding(horizontal = 14.dp, vertical = 10.dp).semantics { heading() }
             )
         }
         is MarkdownBlock.Bullet -> {
@@ -251,8 +253,9 @@ fun MarkdownBlockView(
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .blockMargin(2.dp)
-                    .padding(start = (block.indent * 14).dp),
+                    .blockMargin(3.dp)
+                    .then(if (ink != null) Modifier.messagePanel() else Modifier)
+                    .padding(start = (block.indent * 14 + 12).dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 val bulletFeed = rememberFeedText(0L, join = "")
@@ -427,7 +430,9 @@ fun MarkdownBlockView(
         is MarkdownBlock.Paragraph -> {
             FormattedInlineText(
                 text = if (ink != null && block.indent > 0) block.text.trimStart() else block.text,
-                modifier = modifier.blockMargin(3.dp),
+                modifier = modifier.fillMaxWidth().blockMargin(4.dp)
+                    .then(if (ink != null) Modifier.messagePanel() else Modifier)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                 feedPart = 0L
             )
         }
@@ -2730,7 +2735,7 @@ private fun buildRichAnnotatedString(
                         fontSize = if (ink == null) 12.5.sp else .87.em
                     )
                 )
-                builder.append(" $codeContent ")
+                builder.append(" \u2066$codeContent\u2069 ")
                 builder.pop()
             } else {
                 builder.pushStyle(
@@ -2742,7 +2747,7 @@ private fun buildRichAnnotatedString(
                         fontSize = if (ink == null) 12.5.sp else .87.em
                     )
                 )
-                builder.append(" $codeContent ")
+                builder.append(" \u2066$codeContent\u2069 ")
                 builder.pop()
             }
         } else if ((fullMatch.startsWith("$") && fullMatch.endsWith("$") && fullMatch.length > 2) || (fullMatch.startsWith("\\(") && fullMatch.endsWith("\\)"))) {

@@ -24,14 +24,14 @@ internal data class MessageInk(val base: Color, val primary: Color, val dark: Bo
     val quote = if (thinking) tint(.52f, .62f) else tint(.76f, .80f)
     val secondary = if (thinking) tint(.44f, .54f) else tint(.52f, .65f)
     val marker = if (thinking) tint(.40f, .48f) else tint(.44f, .54f)
-    val border = tint(.075f, .13f)
+    val border = lerp(tint(.16f, .24f), primary.copy(alpha = if (dark) .38f else .30f), .35f)
     val rule = tint(.065f, .11f)
-    val quoteFill = tint(.034f, .065f)
+    val quoteFill = lerp(tint(.05f, .09f), primary.copy(alpha = .08f), .4f)
     val rail = tint(.18f, .28f)
     val codeHeader = tint(.025f, .045f)
     val tableHeader = tint(.038f, .075f)
-    val inlineFill = tint(.045f, .07f)
-    val inlineText = lerp(if (dark) Color(0xFFD8C6FA) else Color(0xFF654187), primary, .15f)
+    val inlineFill = lerp(tint(.07f, .11f), primary.copy(alpha = if (dark) .20f else .14f), .45f)
+    val inlineText = lerp(base, primary, if (dark) .55f else .65f)
         .copy(alpha = if (thinking) strong.alpha else 1f)
 }
 
@@ -55,5 +55,5 @@ internal fun Modifier.messagePanel(): Modifier {
 
 @Composable
 internal fun Modifier.messagePanel(background: Color, border: Color) =
-    squircleSurface(color = background, cornerRadius = 12.dp)
-        .squircleBorder(width = .5.dp, color = border, cornerRadius = 12.dp)
+    squircleSurface(color = background, cornerRadius = 16.dp)
+        .squircleBorder(width = 1.dp, color = border, cornerRadius = 16.dp)

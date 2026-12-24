@@ -45,9 +45,11 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 178,
-    "version_name": "3.0.0-beta.6",
+    "version_code": 179,
+    "version_name": "3.0.0-beta.7",
     "changelog": [
+      "Chat is organized into bordered cards that follow your theme: replies, headings, lists and tool runs (with exit status) each sit in their own container, and inline code stays left-to-right inside Arabic text",
+      "Agent options are back as a chips row above the composer (mode, permissions, effort, thinking, prompts, settings); each chip opens its own selector",
       "Chat rows in the sidebar now show the agent's logo instead of its name (OpenCode, AGY and the rest); the name stays available to TalkBack",
       "Built-in themes from v2 are back in Settings → Themes with light and dark pickers next to Monet, and switching themes recomposes far less, so it should no longer get the app killed under memory pressure",
       "Added Storage Analyzer to the file explorer. Open Files → Places → Storage Analyzer to find large files and folders, see what grew since your last scan and move unwanted items to the Recycle bin",

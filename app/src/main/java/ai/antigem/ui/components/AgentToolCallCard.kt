@@ -227,7 +227,9 @@ fun AgentToolCallCard(
     val work = LocalWorkContext.current
     val active = isRunning && LocalWorkStep.current?.active != false
     Column(
-        modifier = modifier.fillMaxWidth().blockMargin(2.dp).workConnector(isExpanded)
+        modifier = modifier.fillMaxWidth().blockMargin(4.dp).workConnector(isExpanded)
+            .then(if (panel != null) Modifier.messagePanel() else Modifier)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp)

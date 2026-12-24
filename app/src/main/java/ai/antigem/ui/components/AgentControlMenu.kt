@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -117,6 +119,28 @@ internal fun AgentControlMenu(
             choices.controlsButton = null
         }
     }
+    val menuState = remember(choices) { AgentMenuState() }
+    // fork: options live as a chips row above the composer (old layout), not a bottom popup list
+    Row(
+        Modifier.fillMaxWidth().chatAnchor(choices.controls, 16.dp)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val chips = AgentMenuScope(choices, null, chips = true, state = menuState)
+        chips.content()
+        if (choices.prompts.available) {
+            chips.Action(
+                L.chat.promptNav.prompts, Icons.Filled.FormatListNumbered,
+                onLongClickLabel = L.chat.promptNav.showArrows,
+                onLongClick = { choices.prompts.arrowsOn = true }
+            ) { choices.prompts.openList(fromCounter = false) }
+        }
+        chips.Action(L.common.settings, Icons.Outlined.Settings) {
+            navigation.settings(agent.settingsSection)
+        }
+    }
     ChatDropdownMenu(
         anchor = choices.controls,
         expanded = choices.controlsOpen,
@@ -125,7 +149,7 @@ internal fun AgentControlMenu(
         visual = { Sliders(button) }
     ) {
         val entry = LocalMenuEntry.current
-        val menu = remember(choices, entry) { AgentMenuScope(choices, entry) }
+        val menu = remember(choices, entry, menuState) { AgentMenuScope(choices, entry, chips = false, state = menuState) }
         val page = menu.page
         if (page == null) {
             Row(
@@ -139,7 +163,7 @@ internal fun AgentControlMenu(
                     color = MaterialTheme.colorScheme.onSurface)
             }
         } else {
-            val back = { menu.page = null }
+            val back = { if (menuState.fromChip) { choices.controlsOpen = false; menu.page = null; menuState.fromChip = false } else menu.page = null }
             BackHandler(onBack = back)
             DisposableEffect(entry) {
                 entry?.backToParent = back
@@ -167,17 +191,55 @@ internal fun AgentControlMenu(
                 }
             ) { choices.prompts.openList(fromCounter = false) }
         }
-        menu.Action(L.common.settings, Icons.Outlined.Settings) {
+        if (page == null) menu.Action(L.common.settings, Icons.Outlined.Settings) {
             navigation.settings(agent.settingsSection)
         }
     }
 }
 
+internal class AgentMenuState {
+    var page by mutableStateOf<String?>(null)
+    var fromChip = false
+}
+
 internal class AgentMenuScope(
     private val choices: ComposerChoices,
-    private val entry: ChatMenuEntry?
+    private val entry: ChatMenuEntry?,
+    private val chips: Boolean = false,
+    private val state: AgentMenuState = AgentMenuState()
 ) {
-    var page by mutableStateOf<String?>(null)
+    var page: String?
+        get() = state.page
+        set(value) { state.page = value }
+
+    @Composable
+    private fun Chip(title: String, icon: ImageVector, value: String?, tint: Color, enabled: Boolean = true,
+                     opens: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
+        val colors = MaterialTheme.colorScheme
+        Row(
+            Modifier.clip(RoundedCornerShape(999.dp))
+                .background(colors.surfaceContainer.copy(alpha = .88f))
+                .border(1.dp, colors.outlineVariant.copy(alpha = .8f), RoundedCornerShape(999.dp))
+                .then(if (onClick == null) Modifier else Modifier.combinedClickable(
+                    enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick))
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+                .semantics { contentDescription = if (value == null) title else "$title: $value" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, null, Modifier.size(16.dp), tint = if (enabled) tint else tint.copy(alpha = .35f))
+            Text(value ?: title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                color = colors.onSurface.copy(alpha = if (enabled) .95f else .4f))
+            if (opens) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(15.dp),
+                tint = colors.onSurfaceVariant)
+        }
+    }
+
+    private fun openPage(title: String) {
+        state.page = title
+        state.fromChip = true
+        choices.controlsOpen = true
+    }
 
     fun choose(action: () -> Unit) {
         if (!choices.controlsOpen || entry?.accepted == true || entry?.shown == false) return
@@ -197,6 +259,10 @@ internal class AgentMenuScope(
         onLongClick: (() -> Unit)? = null,
         onClick: (() -> Unit)? = null
     ) {
+        if (chips) {
+            Chip(title, icon, value, tint, enabled, onLongClick = onLongClick, onClick = onClick)
+            return
+        }
         if (page != null) return
         val modifier = if (onClick == null) Modifier.semantics(mergeDescendants = true) {} else
             Modifier.combinedClickable(
@@ -214,6 +280,13 @@ internal class AgentMenuScope(
 
     @Composable
     fun Toggle(title: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
+        if (chips) {
+            Chip(title, icon, if (checked) L.common.on else "Off",
+                if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) {
+                onChange(!checked)
+            }
+            return
+        }
         if (page != null) return
         val feedback = LocalHapticFeedback.current
         val colors = MaterialTheme.colorScheme
@@ -244,6 +317,10 @@ internal class AgentMenuScope(
         tint: Color,
         content: @Composable () -> Unit
     ) {
+        if (chips) {
+            Chip(title, icon, value, tint, opens = true) { openPage(title) }
+            return
+        }
         // Keep the declarations composed so changes in model capabilities
         // also update the open page. Only one list is ever measured or drawn.
         DisposableEffect(title) {

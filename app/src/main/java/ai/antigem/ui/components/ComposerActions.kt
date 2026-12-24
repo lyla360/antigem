@@ -95,7 +95,6 @@ internal fun ComposerActions(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AttachButton(button, onAttach)
-                    AgentControlsButton(button)
                     if (!stacked) model(if (narrow) Modifier.width(modelSpace) else Modifier.weight(1f))
                     if (overflow && onCall != null && onDictate != null) {
                         val anchor = rememberChatAnchor()
