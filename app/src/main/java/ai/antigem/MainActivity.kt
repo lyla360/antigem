@@ -548,6 +548,9 @@ class MainActivity : ComponentActivity() {
                             onLater = { hasSkippedInstaller = true }
                         )
                     } else {
+                        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                            ai.antigem.data.local.LocalTerminalManager.onAppOpened(applicationContext)
+                        }
                         val terminalSessions by ai.antigem.data.local.LocalTerminalManager.sessions.collectAsState()
                         var hasEverOpenedTerminal by remember { mutableStateOf(false) }
                         if (currentViewMode == AppViewMode.TERMINAL) {

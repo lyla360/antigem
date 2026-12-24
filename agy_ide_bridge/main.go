@@ -37,6 +37,7 @@ import (
 	"gemini-server/pkg/memory"
 	"gemini-server/pkg/nativehost"
 	"gemini-server/pkg/opencode"
+	"gemini-server/pkg/phoneenv"
 	"gemini-server/pkg/plugins"
 	"gemini-server/pkg/relocate"
 	"gemini-server/pkg/runlog"
@@ -189,6 +190,13 @@ func earlyMode(args []string) string {
 
 func main() {
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "env-shell" {
+		if phoneenv.Shell(args[1:]) != nil {
+			fmt.Fprintln(os.Stderr, "Could not start shell with AntiGem environment variables")
+			os.Exit(1)
+		}
+		return
+	}
 	switch earlyMode(args) {
 	case "relocate-debs":
 		os.Exit(relocate.Main(args[1:], os.Stdin, os.Stdout, os.Stderr))

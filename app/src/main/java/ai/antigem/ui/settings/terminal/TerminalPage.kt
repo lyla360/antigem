@@ -33,9 +33,11 @@ internal class TerminalSettingsState {
 internal class TerminalDraft {
     var ssh by mutableStateOf<SshDraft?>(null)
     var keys by mutableStateOf<KeyDraft?>(null)
-    val dirty get() = ssh?.dirty == true || keys?.dirty == true
+    var startup by mutableStateOf<StartupDraft?>(null)
+    val dirty get() = startup?.dirty == true || ssh?.dirty == true || keys?.dirty == true
     val saving get() = ssh?.saving == true || keys?.saving == true
     fun discard() {
+        startup = null
         ssh?.reset()
         keys?.resetDraft()
     }
@@ -61,6 +63,7 @@ internal fun TerminalPage(
                 DirectoryLinks(
                     TERMINAL_CONNECTION to Icons.Outlined.Dns,
                     TERMINAL_TEXT to Icons.Outlined.TextFields,
+                    TERMINAL_STARTUP to Icons.Outlined.PlayCircle,
                     TERMINAL_SESSIONS to Icons.Outlined.History,
                     TERMINAL_KEYBOARD to Icons.Outlined.Keyboard,
                     TERMINAL_GESTURES to Icons.Outlined.Swipe,
@@ -69,6 +72,7 @@ internal fun TerminalPage(
             }
             TERMINAL_CONNECTION -> TerminalConnection(editor, prefs, terminal.destination, writes, toggle, open)
             TERMINAL_TEXT -> TextAndCursor(prefs, writes, open)
+            TERMINAL_STARTUP -> StartupCommandsPage(editor, launch) { TabDestination(prefs, terminal.destination) }
             TERMINAL_SESSIONS -> SessionPreferences(prefs, writes)
             TERMINAL_KEYBOARD -> KeyboardPreferences(prefs, writes, open)
             TERMINAL_KEYS -> ExtraKeysEditor(editor, prefs, writes)

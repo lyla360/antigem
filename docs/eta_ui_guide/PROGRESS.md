@@ -35,12 +35,50 @@
 
 [Alpha onboarding](#2026-12-16--alpha-onboarding) and the [first-launch warning](#2026-12-17--alpha-onboarding--first-launch-warning) are separate changes. Source changes only, awaiting authorized verification.
 
+## 2026-12-24 · 8.7 · Terminal startup commands
+
+- Compared the pinned Eta `ui/components/SettingsTextField.kt` single-line editor (Mangi-11/Eta, `0fbbd4b`). AntiGem keeps the shared Settings card, terminal destination, single-line command draft, per-command switch and discard confirmation. Visiting this page never launches a command.
+- Each entry has a numeric Start after (seconds) field and a timing summary. Delays share the first visible launch as their starting point. Existing entries default to three seconds. Zero requests an immediate tab. SSH restores marked tmux tabs without replay. Compilation, unit tests and phone review of launch timing, SSH, chroot, keyboard and navigation remain pending.
+
+## 2026-12-24 · 8.8–8.9 · Environment variables and MCP
+
+- Extended the saved-variable picker to SSE and HTTP headers and Antigravity’s Raw JSON. The dialog uses a single-line header name, quick choices and the shared switch. It identifies the destination host and requires confirmation for replacement. Private entries remain disabled. Header and JSON regression tests added, execution and phone review pending.
+- Add variable and Edit variable now open Scope in the dialog’s own window, following the existing Settings diagram picker. Phone review of popup placement with the keyboard open is pending.
+- Compared the pinned Eta `ui/components/SettingsTextField.kt` secret field (Mangi-11/Eta, `0fbbd4b`). AntiGem uses the shared Settings cards, scope choice and switch, with a secure dialog and a blank replacement field for saved private values. The MCP picker shows names by scope and explains unavailable entries without loading their secrets.
+- Settings → Agents → Environment variables covers the phone’s Termux and Ubuntu chroot sessions. Local command editors copy ordinary values into their existing forms. Check private entries, duplicate names, Back, search, scope changes and large type on a phone. Compilation and test execution pending.
+
 ## 2026-12-22 · 8.8 · Global context variables
 
 - Compared the pinned Eta `ui/components/SettingsTextField.kt` draft and selection handling. AntiGem keeps its Material dialog and uses selection-aware fields for insertion in the title and instructions. The picker reuses the shared Settings switch and variable editor. Draft preview uses the entry formatter and expands script output only after a separate explicit action.
 - Source changes only. Compilation and phone review remain pending, including selection replacement, keyboard focus, nested cancellation and script failures.
 
 ## Phase log
+
+### 2026-12-24 · New chat agent picker and steady footer
+
+Compared Mangi-11’s pinned Eta [footer](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt#L1145-L1180) and [selectable Settings previews](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/AppearanceSettingsScreen.kt#L387-L435) (GPLv3). AntiGem keeps the compact picker and taller editor. The optional icon row defaults to monochrome logos, circles and selection rings. Status dots retain their meaning. The Settings examples use the compact label and the full icon row with synthetic agents and no chat callbacks.
+
+The new chat footer reserves a chip row while enabled and derives spacing directly from the same setting. New popup anchors can register without changing the editor gap. Local and DeepSeek Harness controls follow the same conversation snapshot as the other agents. Badge labels use a consistent weight to avoid wrapping changes on selection.
+
+Source only. Added a Compose case for switching while controls are unavailable. Compilation, automated tests and phone review pending. Compare both icon colors and both picker layouts, switch repeatedly with chips on and off, and check the centered greeting, draft, keyboard and long agent names in each window.
+
+### 2026-12-24 · Settings button wrapping
+
+Compared Mangi-11’s pinned Eta [image settings actions](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/screens/imagegen/ImageGenSettingsScreen.kt#L562-L585) (GPLv3). Eta gives two buttons equal widths. AntiGem uses the wrapping layout from Android automation for Settings actions with different label lengths. Each button can use the full line before its own text wraps.
+
+The reported Russian screenshot matches the earlier single-row Accessibility service layout. Added Compose cases for those labels at enlarged text size and for two short actions. Compilation, tests and phone review remain pending.
+
+### 2026-12-24 · Sidebar icon weight
+
+Compared Mangi-11’s pinned Eta [More button](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/app/AgentAppShell.kt#L443-L456) and [Settings gear](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPaneChrome.kt#L895-L932) (GPLv3). The solid sidebar dock now uses the chat header’s symbol painter and 24 dp icon size for both actions. The 44 dp buttons and 20 dp search close icon retain their sizes. Source only. Phone review pending.
+
+### 2026-12-24 · Optional chat controls and independent sidebar details
+
+Compared Mangi-11’s pinned Eta [chat footer](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatBody.kt#L1154-L1175), [input glass](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/chat/AgentChatInputBar.kt#L364-L385) and [pane colors](https://github.com/Mangi-11/Eta/blob/0fbbd4b0b1a3559815bbc3f2cb830db529775e95/app/src/main/kotlin/io/github/mangi/eta/ui/components/pane/ConversationPaneChrome.kt#L154-L165) (GPLv3). AntiGem keeps the measured footer fade, taller editor and solid drawer. The optional scrolling pills adapt AntiGem’s earlier ControlChip in ClaudeUiKit.kt before 3831c7b0. They share the sliders menu’s agent options and callbacks.
+
+Both quick rows default off. The direct filters use the existing history source and retain project selection. Session icons are monochrome. Previous short names and icon choices migrate independently of the two new subtitle switches. Settings samples use the chat scheme, real filter and title renderers, chips and a local example of the composer with its solid fallback.
+
+Android source only. Compilation, Settings index generation and tests pending. Added subtitle cases and a Compose chip interaction case. Phone review should cover both windows, switching agents in filtered search, narrow widths, TalkBack, large text, keyboard and attachment changes, context dismissal, disabled effort choices, and scrolling replies behind the chips with effects on and off.
 
 ### 2026-12-23 · Read aloud in Teams
 
