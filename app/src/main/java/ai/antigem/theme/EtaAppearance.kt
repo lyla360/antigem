@@ -39,7 +39,11 @@ internal data class EtaAppearance(
     val monet: Boolean = false,
     val palette: Palette = Palette.TONAL_SPOT,
     val accent: Accent = Accent.SYSTEM,
-    val pureBlack: Boolean = false
+    val pureBlack: Boolean = false,
+    // fork (lyla360/antigem): built-in theme picked per side (upstream v3 dropped the picker;
+    // null = the Eta/Monet scheme for that side, as upstream)
+    val lightThemeId: String? = null,
+    val darkThemeId: String? = null
 ) {
     companion object {
         fun restore(values: Map<String, *>, save: (EtaAppearance) -> Unit): EtaAppearance {
@@ -52,7 +56,9 @@ internal data class EtaAppearance(
             monet = values["eta_monet"] == true,
             palette = Palette.entries.firstOrNull { it.name.lowercase() == values["eta_palette"] } ?: Palette.TONAL_SPOT,
             accent = Accent.entries.firstOrNull { it.name.lowercase() == values["eta_accent"] } ?: Accent.SYSTEM,
-            pureBlack = values["eta_black"] == true
+            pureBlack = values["eta_black"] == true,
+            lightThemeId = (values["eta_light_theme"] as? String)?.takeIf { it.isNotBlank() },
+            darkThemeId = (values["eta_dark_theme"] as? String)?.takeIf { it.isNotBlank() }
         )
     }
 }
@@ -162,8 +168,12 @@ internal fun Colors.asAppTheme(dark: Boolean, name: String): AppTheme {
     return AppTheme(if (dark) "eta_dark" else "eta_light", name, dark, builtIn = true, colors = roles)
 }
 
-internal class EtaScheme(val colors: Colors, dark: Boolean, name: String) {
-    val theme = colors.asAppTheme(dark, name)
+internal class EtaScheme(
+    val colors: Colors, dark: Boolean, name: String,
+    // fork: a picked built-in theme replaces the Eta-derived theme/material on this side
+    themeOverride: AppTheme? = null
+) {
+    val theme = themeOverride ?: colors.asAppTheme(dark, name)
     val material = SharedThemeState.schemeOf(theme)
 }
 

@@ -2,6 +2,8 @@
 package ai.antigem.ui.settings.appearance
 
 import ai.antigem.i18n.L
+import ai.antigem.theme.AppTheme
+import ai.antigem.theme.BuiltInThemes
 import ai.antigem.theme.ThemeManager
 import ai.antigem.theme.baseScheme
 import ai.antigem.theme.isAppInDarkTheme
@@ -16,19 +18,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun modeSummary(mode: String): String {
@@ -85,6 +91,121 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
         }
         part("monet", "palette", "settings.eta.monet", "settings.eta.palette", "settings.eta.accent", "settings.eta.black") {
             ThemeGallery(settingsCardColor())
+        }
+        // fork (lyla360/antigem): built-in theme picker restored — upstream v3 kept only the Monet
+        // controls above and dropped the grids, although the 44 built-in themes still ship in
+        // BuiltInThemes (wallpapers/defaults). Picking one stores its id per side in EtaAppearance;
+        // GeminiTheme then publishes it instead of the Eta scheme on that side. Monet above still
+        // drives the other side.
+        part("builtin_light", "themes", "settings.themeGallery.lightTheme") {
+            val builtIns = remember { BuiltInThemes.all }
+            Column {
+                Text(
+                    L.settings.themeGallery.lightTheme, style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+                Text(
+                    L.settings.themeGallery.usedInLightModeAndBy, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                ThemeGridFork(builtIns.filter { !it.dark }, ThemeManager.lightId) { t ->
+                    ThemeManager.update(ThemeManager.appearance.copy(lightThemeId = t.id))
+                    if (ThemeManager.mode() != "SYSTEM") ThemeManager.setMode("LIGHT")
+                }
+            }
+        }
+        part("builtin_dark", "themes", "settings.themeGallery.darkTheme") {
+            val builtIns = remember { BuiltInThemes.all }
+            Column {
+                Text(
+                    L.settings.themeGallery.darkTheme, style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+                Text(
+                    L.settings.themeGallery.usedInDarkModeAndBy, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                ThemeGridFork(builtIns.filter { it.dark }, ThemeManager.darkId) { t ->
+                    ThemeManager.update(ThemeManager.appearance.copy(darkThemeId = t.id))
+                    if (ThemeManager.mode() != "SYSTEM") ThemeManager.setMode("DARK")
+                }
+                Text(
+                    L.settings.themeGallery.makeYourOwnAddTheTheme,
+                    fontSize = 11.5.sp, lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+// fork: 2-column grid of built-in theme preview cards (adapted from the v2 ThemeGallery grid)
+@Composable
+private fun ThemeGridFork(themes: List<AppTheme>, selectedId: String, onPick: (AppTheme) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        themes.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { t ->
+                    BuiltInThemeCard(t, t.id == selectedId, Modifier.weight(1f)) { onPick(t) }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuiltInThemeCard(t: AppTheme, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = remember(t) { ThemeManager.resolvedColors(t).mapValues { Color(it.value.toInt()) } }
+    fun col(k: String, d: Color = Color.Gray) = c[k] ?: d
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(14.dp)
+    val cardBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    Column(
+        modifier
+            .clip(shape)
+            .background(cardBg)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), shape
+            )
+            .clickable { onClick() }
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(10.dp))
+                .background(col("background")).padding(7.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth(0.72f).clip(RoundedCornerShape(8.dp))
+                    .background(col("card", col("surface"))).padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(Modifier.fillMaxWidth(0.8f).height(5.dp).clip(RoundedCornerShape(50)).background(col("on_background")))
+                Box(Modifier.fillMaxWidth(0.55f).height(5.dp).clip(RoundedCornerShape(50)).background(col("primary")))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                t.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, modifier = Modifier.weight(1f)
+            )
+            if (BuiltInThemes.recommendedRank(t) != null) Text("★", color = accent, fontSize = 13.sp)
+        }
+        if (t.about.isNotBlank()) {
+            Text(
+                t.about, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), maxLines = 2
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("primary", "secondary", "tertiary", "success", "warning", "danger").forEach { k ->
+                Spacer(Modifier.size(10.dp).clip(CircleShape).background(col(k)))
+            }
         }
     }
 }

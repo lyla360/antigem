@@ -13,6 +13,8 @@ internal fun EtaAppearance.save(prefs: SharedPreferences) {
         .putString("eta_palette", palette.name.lowercase())
         .putString("eta_accent", accent.name.lowercase())
         .putBoolean("eta_black", pureBlack)
+        .putString("eta_light_theme", lightThemeId)
+        .putString("eta_dark_theme", darkThemeId)
         .putInt("eta_version", 1).apply()
 }
 

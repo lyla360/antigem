@@ -178,11 +178,17 @@ fun GeminiTheme(
     CustomFonts.bindThemeFonts()
     val appearance = ThemeManager.appearance
     val system = ThemeManager.mode() == "SYSTEM"
-    val day = baseScheme(appearance, false, system)
-    val night = baseScheme(appearance, true, system)
+    val dayBase = baseScheme(appearance, false, system)
+    val nightBase = baseScheme(appearance, true, system)
+    // fork: a built-in theme picked in Settings → Themes replaces the Eta/Monet scheme on its side
+    // (upstream v3 removed the picker; the catalog and its colors still ship for wallpapers/defaults)
+    val dayBuiltin = appearance.lightThemeId?.let { id -> BuiltInThemes.all.firstOrNull { it.id == id && !it.dark } }
+    val nightBuiltin = appearance.darkThemeId?.let { id -> BuiltInThemes.all.firstOrNull { it.id == id && it.dark } }
+    val day = if (dayBuiltin != null) EtaScheme(dayBase.colors, false, dayBuiltin.name, dayBuiltin) else dayBase
+    val night = if (nightBuiltin != null) EtaScheme(nightBase.colors, true, nightBuiltin.name, nightBuiltin) else nightBase
     val base = if (darkTheme) night else day
     val chat = remember(base, appearance) {
-        EtaScheme(base.colors.homeChat(appearance, darkTheme), darkTheme, base.theme.name)
+        EtaScheme(base.colors.homeChat(appearance, darkTheme), darkTheme, base.theme.name, if (darkTheme) nightBuiltin else dayBuiltin)
     }
     ThemeManager.publish(day.theme, night.theme, darkTheme)
     val themeColors = ThemeManager.colors
