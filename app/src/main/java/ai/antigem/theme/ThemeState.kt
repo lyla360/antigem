@@ -40,9 +40,11 @@ object SharedThemeState {
     }
 
     internal fun publish(day: AppTheme, night: AppTheme, useDark: Boolean) {
-        light = day
-        dark = night
-        isDark = useDark
+        // Guarded so a recomposition that resolves the same themes does not
+        // invalidate every reader of the published state again.
+        if (light !== day) light = day
+        if (dark !== night) dark = night
+        if (isDark != useDark) isDark = useDark
     }
 
     fun all() = listOf(light, dark)
@@ -94,7 +96,7 @@ object SharedThemeState {
         val map = BuiltInThemes.default(theme.dark).colors + theme.colors
         val scheme = ThemeTokens.scheme(theme.colors, theme.dark)
         val r = Resolved(map, scheme, ThemeColors(scheme, map))
-        if (cache.size >= 8) cache.clear()
+        if (cache.size >= 64) cache.clear() // holds all 44 built-in themes without thrashing
         cache[theme] = r
         return r
     }

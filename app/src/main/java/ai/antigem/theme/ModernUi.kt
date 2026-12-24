@@ -56,7 +56,7 @@ internal object ModernUi {
     private lateinit var prefs: SharedPreferences
     var effects by mutableStateOf(false)
         private set
-    var marker by mutableStateOf(Marker.HIDDEN)
+    var marker by mutableStateOf(Marker.COLOR)
         private set
     var monochromeFilters by mutableStateOf(false)
         private set
@@ -86,7 +86,13 @@ internal object ModernUi {
         )
         menuMotion = prefs.getBoolean("menu_motion", Build.VERSION.SDK_INT >= 35 && !economical && motionSupported)
         val savedMarker = prefs.getString("chat_agent_marker", null)
-        marker = Marker.entries.firstOrNull { it.name == savedMarker } ?: Marker.HIDDEN
+        // fork: chat rows show the agent's logo, not its name. A saved NAME choice
+        // migrates to the color logo once; MONO/HIDDEN choices stay as picked.
+        marker = Marker.entries.firstOrNull { it.name == savedMarker }
+            ?.takeUnless { it == Marker.NAME } ?: Marker.COLOR
+        if (savedMarker == Marker.NAME.name) {
+            prefs.edit().putString("chat_agent_marker", Marker.COLOR.name).apply()
+        }
         monochromeFilters = prefs.getBoolean("chat_monochrome_filters", false)
         compact = prefs.getBoolean("chat_compact_agents", true)
     }

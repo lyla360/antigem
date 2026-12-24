@@ -45,9 +45,11 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 177,
-    "version_name": "3.0.0-beta.5",
+    "version_code": 178,
+    "version_name": "3.0.0-beta.6",
     "changelog": [
+      "Chat rows in the sidebar now show the agent's logo instead of its name (OpenCode, AGY and the rest); the name stays available to TalkBack",
+      "Built-in themes from v2 are back in Settings → Themes with light and dark pickers next to Monet, and switching themes recomposes far less, so it should no longer get the app killed under memory pressure",
       "Added Storage Analyzer to the file explorer. Open Files → Places → Storage Analyzer to find large files and folders, see what grew since your last scan and move unwanted items to the Recycle bin",
       "Added Settings → Battery & background. Choose how long AntiGem keeps the phone awake for active work, manage battery optimization and control whether the screen stays on during replies",
       "Improved background reliability for agent replies, Teams, Jarvis tasks and Read Aloud when the screen is off or you switch apps",

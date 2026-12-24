@@ -97,8 +97,8 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
         // BuiltInThemes (wallpapers/defaults). Picking one stores its id per side in EtaAppearance;
         // GeminiTheme then publishes it instead of the Eta scheme on that side. Monet above still
         // drives the other side.
+        val builtInsLight = BuiltInThemes.all.filter { !it.dark }
         part("builtin_light", "themes", "settings.themeGallery.lightTheme") {
-            val builtIns = remember { BuiltInThemes.all }
             Column {
                 Text(
                     L.settings.themeGallery.lightTheme, style = MaterialTheme.typography.titleSmall,
@@ -109,14 +109,20 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
-                ThemeGridFork(builtIns.filter { !it.dark }, ThemeManager.lightId) { t ->
+            }
+        }
+        // Each grid row is its own lazy part, so switching a theme only recomposes
+        // the visible rows instead of all 44 preview cards at once.
+        builtInsLight.chunked(2).forEachIndexed { index, row ->
+            part("builtin_light_$index", "themes") {
+                ThemeRowFork(row, ThemeManager.lightId) { t ->
                     ThemeManager.update(ThemeManager.appearance.copy(lightThemeId = t.id))
                     if (ThemeManager.mode() != "SYSTEM") ThemeManager.setMode("LIGHT")
                 }
             }
         }
+        val builtInsDark = BuiltInThemes.all.filter { it.dark }
         part("builtin_dark", "themes", "settings.themeGallery.darkTheme") {
-            val builtIns = remember { BuiltInThemes.all }
             Column {
                 Text(
                     L.settings.themeGallery.darkTheme, style = MaterialTheme.typography.titleSmall,
@@ -127,10 +133,18 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
-                ThemeGridFork(builtIns.filter { it.dark }, ThemeManager.darkId) { t ->
+            }
+        }
+        builtInsDark.chunked(2).forEachIndexed { index, row ->
+            part("builtin_dark_$index", "themes") {
+                ThemeRowFork(row, ThemeManager.darkId) { t ->
                     ThemeManager.update(ThemeManager.appearance.copy(darkThemeId = t.id))
                     if (ThemeManager.mode() != "SYSTEM") ThemeManager.setMode("DARK")
                 }
+            }
+        }
+        part("builtin_dark_note", "themes") {
+            Column {
                 Text(
                     L.settings.themeGallery.makeYourOwnAddTheTheme,
                     fontSize = 11.5.sp, lineHeight = 16.sp,
@@ -142,18 +156,15 @@ internal fun ThemesPage(mode: String, select: (String) -> Unit) {
     }
 }
 
-// fork: 2-column grid of built-in theme preview cards (adapted from the v2 ThemeGallery grid)
+// fork: one 2-column row of built-in theme preview cards (adapted from the v2 ThemeGallery
+// grid). Rows are separate SettingsForm parts so the lazy list only composes visible rows.
 @Composable
-private fun ThemeGridFork(themes: List<AppTheme>, selectedId: String, onPick: (AppTheme) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        themes.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { t ->
-                    BuiltInThemeCard(t, t.id == selectedId, Modifier.weight(1f)) { onPick(t) }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
+private fun ThemeRowFork(row: List<AppTheme>, selectedId: String, onPick: (AppTheme) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        row.forEach { t ->
+            BuiltInThemeCard(t, t.id == selectedId, Modifier.weight(1f)) { onPick(t) }
         }
+        if (row.size == 1) Spacer(Modifier.weight(1f))
     }
 }
 

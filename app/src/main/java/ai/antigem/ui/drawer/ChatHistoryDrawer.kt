@@ -983,7 +983,7 @@ private fun ChatHistoryItemRow(
                         AgentKind.CLAUDE -> L.common.claude
                         AgentKind.DSH -> "DSH"
                         else -> agentLabel
-                    }) { size, mono -> AgentLogo(conv.agent, Modifier.size(size), monochrome = mono) }
+                    }) { size, mono -> AgentLogo(conv.agent, Modifier.size(size), contentDescription = agentLabel, monochrome = mono) }
                 }
             }
             if (activeInst != null) {

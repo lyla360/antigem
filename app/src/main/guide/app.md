@@ -138,6 +138,6 @@ Choose Open full chat for a read-only view of the member’s session. Expand the
 
 ## Missing options, errors and recovery
 First identify the agent, model, connection and exact message. Check whether the relevant agent or feature is enabled. Some controls depend on installed components, the CPU architecture, release channel, account, permissions or server mode.
-For display issues check Appearance for themes, fonts, text size and glass effects. Chat & navigation controls message details, shortcuts and layout. A solid menu can be a device fallback.
+For display issues check Appearance for themes, fonts, text size and glass effects. Settings → Themes also has the built-in light and dark theme pickers next to Monet. Sidebar chat rows show the agent's logo instead of its name; the marker style can be changed in Chat & navigation. Chat & navigation controls message details, shortcuts and layout. A solid menu can be a device fallback.
 For recovery, open Settings → Data & recovery. Project checkpoints help restore project files. Backups concern the supported environment. Protection contains safeguards against accidental data loss. Confirm which data and which host are involved before choosing a recovery method.
 For connection problems distinguish the IDE bridge, the agent process and the provider. A working terminal does not establish that the model is authenticated. Check About & help for app information, updates and troubleshooting. Avoid recommending a reset or reinstall as a first step. Check what a backup includes before removing any data.
