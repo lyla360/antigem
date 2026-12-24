@@ -76,10 +76,10 @@ internal data class AvatarStrings(
 )
 
 @Composable
-internal fun rememberAvatarStrings(companionName: String = "ياسمين"): AvatarStrings {
+internal fun rememberAvatarStrings(companionName: String = "أماني"): AvatarStrings {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl ||
         Locale.getDefault().language.equals("ar", ignoreCase = true)
-    val cleanName = companionName.trim().ifEmpty { "ياسمين" }
+    val cleanName = companionName.trim().ifEmpty { "أماني" }
     return remember(rtl, cleanName) {
         if (rtl) {
             AvatarStrings(
@@ -139,7 +139,7 @@ internal fun rememberAvatarStrings(companionName: String = "ياسمين"): Avat
                 settingsEnable3dSub = "تتحدث $cleanName بحركة شفهية متزامنة مع الصوت، وتبدّل بين الرأس فقط ونصف الجسد على الحاسوب",
                 clearChat = "تنظيف (/clear)",
                 companionNameLabel = "اسم الرفيقة (تُجيب عند مناداتها به)",
-                companionNameHint = "مثال: ياسمين",
+                companionNameHint = "مثال: أماني",
                 syncWakePhraseBtn = "ضبط النداء الصوتي بالاسم",
                 wakePhraseSynced = "✓ تم ربط عبارة النداء باسم: $cleanName",
                 styleLabel = "نمط الشخصية (أنمي / 3D / مخصص)",
@@ -208,7 +208,7 @@ internal fun rememberAvatarStrings(companionName: String = "ياسمين"): Avat
                 settingsEnable3dSub = "Voice lip-sync mouth animation, custom name, and Anime 2D / 3D / Custom modes",
                 clearChat = "Clear (/clear)",
                 companionNameLabel = "Companion Name (replies when called)",
-                companionNameHint = "e.g. ياسمين",
+                companionNameHint = "e.g. أماني",
                 syncWakePhraseBtn = "Sync Voice Wake Name",
                 wakePhraseSynced = "✓ Wake phrase synced with $cleanName",
                 styleLabel = "Avatar Style (Anime / 3D / Custom)",

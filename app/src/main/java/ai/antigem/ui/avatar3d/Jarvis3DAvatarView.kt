@@ -41,6 +41,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,7 +64,7 @@ internal fun isWorkingPose(pose: AvatarPose): Boolean =
     pose == AvatarPose.WORKING_LAPTOP || pose == AvatarPose.SEARCHING_WEB
 
 /**
- * Multi-mode talking companion renderer (default: Yasmine Anime 2D, 3D WebGL, or Custom gallery photos).
+ * Multi-mode talking companion renderer (default: Amani Anime 2D, 3D WebGL, or Custom gallery photos).
  * Supports live audio-driven mouth animation (lip-sync), natural blinking, and adaptive framing:
  * - Speaking / Listening / Idle / Done: Head-only close-up portrait inside circular audio aura
  * - Working / Searching on PC: Upper half-body sitting at the laptop with clean bottom fade
@@ -124,6 +127,26 @@ fun Jarvis3DAvatarView(
             statusText = statusText,
             modifier = framedModifier
         )
+    }
+}
+
+
+/** أماني (the avatar عبد الجليل chose) as a base64 WebP asset; decoded once. Falls back to the old sprite if unreadable. */
+private var amaniBitmap: ImageBitmap? = null
+private var amaniTried = false
+@Composable
+private fun amaniImage(): ImageBitmap? {
+    val context = LocalContext.current
+    return remember {
+        if (!amaniTried) {
+            amaniTried = true
+            amaniBitmap = runCatching {
+                val b64 = context.assets.open("amani/idle.b64").bufferedReader().readText().trim()
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+        amaniBitmap
     }
 }
 
@@ -307,13 +330,16 @@ private fun Anime2DTalkingAvatarView(
             if (currentPose == AvatarPose.SPEAKING) {
                 Box(Modifier.fillMaxSize()) {
                     // Closed-mouth layer underneath + syllable-driven open-mouth layer above = live lip-sync
-                    Image(
+                    val amani = amaniImage()
+                    if (amani != null) Image(bitmap = amani, contentDescription = statusText.ifBlank { null }, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    else Image(
                         painter = painterResource(id = R.drawable.avatar_anime_idle),
                         contentDescription = statusText.ifBlank { null },
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
-                    Image(
+                    if (amani != null) Image(bitmap = amani, contentDescription = null, contentScale = ContentScale.Fit, alpha = mouthOpen, modifier = Modifier.fillMaxSize())
+                    else Image(
                         painter = painterResource(id = R.drawable.avatar_anime_speaking),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
@@ -322,7 +348,9 @@ private fun Anime2DTalkingAvatarView(
                     )
                 }
             } else {
-                Image(
+                val amani = amaniImage()
+                if (amani != null) Image(bitmap = amani, contentDescription = statusText.ifBlank { null }, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                else Image(
                     painter = painterResource(id = poseDrawableRes(currentPose)),
                     contentDescription = statusText.ifBlank { null },
                     contentScale = ContentScale.Fit,

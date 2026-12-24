@@ -10,7 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp // fork (lyla360): Yasmine card label sizes
+import androidx.compose.ui.unit.sp // fork (lyla360): Amani card label sizes
 import ai.antigem.data.jarvis.JarvisAvatar
 import ai.antigem.ui.components.AppDropdownMenu
 import ai.antigem.ui.components.rememberFilePickerLauncher
@@ -136,12 +136,12 @@ internal fun OutsideApp() {
     }
 }
 
-// fork (lyla360/antigem): Yasmine talking-companion settings — 3D toggle, companion name with
+// fork (lyla360/antigem): Amani talking-companion settings — 3D toggle, companion name with
 // one-tap wake-phrase sync, avatar style (anime2d/3d/custom), smart auto-framing, 3D theme/size
 // and the jarvis_mcp auto-heal button. Ported from the v2 JarvisSettingsScreen JCard version onto
 // the v3 SettingsCardRow components; shown above the custom-picture section.
 @Composable
-internal fun YasmineCompanionCard() {
+internal fun AmaniCompanionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val compName by P.companionName.state.collectAsState()
@@ -152,7 +152,7 @@ internal fun YasmineCompanionCard() {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         // fork: no SearchableSetting wrapper here - the v3 settings-index task requires L.* titles
-        // and the Yasmine strings live in Avatar3DStrings, so these controls are not settings-searchable
+        // and the Amani strings live in Avatar3DStrings, so these controls are not settings-searchable
         SettingsSwitch(
             avatarStrings.settingsEnable3d, P.avatar3dEnabled.state.collectAsState().value,
             P.avatar3dEnabled::set, hint = avatarStrings.settingsEnable3dSub
@@ -172,7 +172,7 @@ internal fun YasmineCompanionCard() {
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = {
-                    val clean = compName.trim().ifEmpty { "ياسمين" }
+                    val clean = compName.trim().ifEmpty { "أماني" }
                     P.companionName.set(clean)
                     P.wakePhrase.set("يا $clean, $clean")
                     P.wakeMatch.set("name")
@@ -231,7 +231,7 @@ internal fun YasmineCompanionCard() {
 
 @Composable
 internal fun JarvisAvatarSection() {
-    YasmineCompanionCard() // fork (lyla360): Yasmine settings above the custom pictures
+    AmaniCompanionCard() // fork (lyla360): Amani settings above the custom pictures
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val on by P.avatarEnabled.state.collectAsState()

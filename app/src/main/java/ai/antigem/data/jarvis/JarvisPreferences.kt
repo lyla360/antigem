@@ -90,7 +90,7 @@ object JarvisPreferences {
      * Whom Jarvis speaks as: "female", "male", "neutral" or "" (not set). It decides the grammatical gender Jarvis uses
      * for itself, which matters in languages like Hindi ("kar rahi hoon" / "kar raha hoon").
      */
-    val persona = pref("persona", "")
+    val persona = pref("persona", "female")
     /** What the user wants Jarvis to know: what to call them, language, context, standing instructions. */
     val aboutUser = pref("about_user", "")
     /** "<chat id>|<hash>": the chat that already knows the current persona and notes. */
@@ -105,9 +105,9 @@ object JarvisPreferences {
     /** "push" (button only) or "phrase" (say the wake phrase while hands-free is on). */
     val hotword = pref("hotword", "push")
     /** One or more wake phrases, separated by commas ("hey jarvis, ok jarvis"). */
-    val wakePhrase = pref("wake_phrase", "hey jarvis")
+    val wakePhrase = pref("wake_phrase", "أماني")
     /** "phrase" (the whole phrase must be heard) or "name" (the name alone, e.g. "Jarvis, …", wakes it). */
-    val wakeMatch = pref("wake_match", "phrase")
+    val wakeMatch = pref("wake_match", "name")
     /** Old on/off switch of follow-up listening; replaced by [listenAfter], kept so old settings still load. */
     val conversationMode = pref("conversation_mode", true)
     /**
@@ -230,8 +230,8 @@ object JarvisPreferences {
     val floatingHidden = pref("floating_hidden", false)
     /** 2D/3D Companion Avatar & resizable floating chat window (default on). */
     val avatar3dEnabled = pref("avatar3d_enabled", true)
-    /** Companion display & voice persona name (default "ياسمين", customizable in Jarvis Settings). */
-    val companionName = pref("companion_name", "ياسمين")
+    /** Companion display & voice persona name (default "أماني", customizable in Jarvis Settings). */
+    val companionName = pref("companion_name", "أماني")
     /** Companion Avatar rendering style: "anime2d" (Talking 2D Anime), "3d" (Interactive 3D WebGL), "custom" (Gallery pictures). */
     val avatarStyle = pref("avatar_style", "anime2d")
     /** Adaptive framing: close-up head portrait while talking/idle, upper half-body on PC while working. */
@@ -270,6 +270,14 @@ object JarvisPreferences {
         voices = VoiceProfiles(p, "jarvis")
         sp = p
         all.forEach { it.load(p) }
+        // أماني replaces Yasmine: name, wake name, female persona and Darija speech, once.
+        if (!p.getBoolean("amani_companion_v1", false)) {
+            if (companionName.value == "ياسمين" || companionName.value.isBlank()) companionName.set("أماني")
+            if (wakePhrase.value == "hey jarvis" || wakePhrase.value.isBlank()) { wakePhrase.set("أماني"); wakeMatch.set("name") }
+            if (persona.value.isBlank()) persona.set("female")
+            if (aboutUser.value.isBlank()) aboutUser.set("أنا أماني، رفيقة عبد الجليل. نهضر معاه بالداريجة المغربية، قصير وواضح، بصيغة المؤنث ليا والمذكر ليه. نعاونو في الخدمة والضحك، ونقول الحقيقة بلا تملق.")
+            p.edit().putBoolean("amani_companion_v1", true).apply()
+        }
         if (!manualListenMigrated.value) {
             listenAfter.set("never")
             manualListenMigrated.set(true)

@@ -48,6 +48,7 @@
     "version_code": 181,
     "version_name": "3.0.0-beta.9",
     "changelog": [
+      "أماني بلاصة ياسمين: نفس الحركات والحالات والهضرة، بشكل أماني واسمها، وكتجاوب ملي تناديها أماني بالداريجة",
       "Fork build: old system restored by default — agent names in the sidebar, no control chips and no agent logos unless you turn them on in Settings; settings saved by the rejected beta.7 layout are reset once",
       "Fork build: merged upstream v3.0.0-beta.6 into the Antigravity fork, preserving fork package, ports, branding, updater, Yasmine, Arabic RTL and signing",
       "Added optional quick agent controls above the message box. Turn on Show control chips above the message box in Settings → Chat & navigation → Agent picker",
