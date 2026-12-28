@@ -10766,6 +10766,9 @@ private fun AboutSubScreen(
             }
         }
 
+        // 3.5 Self-Hosted Privacy & Analytics Card (Antigravity)
+        PrivacyAnalyticsCard(cardBg = cardBg, cardBorder = cardBorder)
+
         // 4. AGY IDE Bridge Server & Downloads Card
         Card(
             modifier = Modifier.searchableSetting(

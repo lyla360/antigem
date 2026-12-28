@@ -177,10 +177,12 @@ class MainActivity : ComponentActivity() {
                 androidx.lifecycle.Lifecycle.Event.ON_START -> {
                     ai.antigem.data.voice.VoiceCallLauncher.setAppVisible(true)
                     ai.antigem.data.attention.AttentionHub.setAppVisible(true)
+                    ai.antigem.data.analytics.AntigravityAnalytics.foreground(this, true)
                 }
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
                     ai.antigem.data.voice.VoiceCallLauncher.setAppVisible(false)
                     ai.antigem.data.attention.AttentionHub.setAppVisible(false)
+                    ai.antigem.data.analytics.AntigravityAnalytics.foreground(this, false)
                 }
                 else -> Unit
             }
@@ -1291,6 +1293,11 @@ class MainActivity : ComponentActivity() {
                                         prefsForNotices.setHasSeenGemmyIntro(true)
                                     }
                                 }
+                                val analyticsManager = remember { ai.antigem.data.analytics.AntigravityAnalytics.get(this@MainActivity) }
+                                val analyticsState = analyticsManager?.state?.collectAsState()?.value
+                                val analyticsDue = analyticsManager != null && analyticsState != null &&
+                                    !analyticsState.loading &&
+                                    analyticsState.record.consent == ai.antigem.data.analytics.AnalyticsConsent.UNDECIDED
                                 // answered now (their saved flag follows a moment later)
                                 var answeredNotices by remember { mutableStateOf(emptySet<String>()) }
                                 val otherDialogOpen = showNetworkInspectorDialog || showSwitcherToolsInstall || incomingFiles != null
@@ -1302,6 +1309,7 @@ class MainActivity : ComponentActivity() {
                                     languageUpdateOffer != null -> "language"
                                     !securityReviewDone && "security" !in answeredNotices -> "security"
                                     !launcherQuestionDone && "terminal_icon" !in answeredNotices -> "terminal_icon"
+                                    analyticsDue -> "analytics"
                                     else -> null
                                 }
                                 var shownNotice by remember { mutableStateOf<String?>(null) }
@@ -1368,6 +1376,9 @@ class MainActivity : ComponentActivity() {
                                             noticeScope.launch { prefsForNotices.setHasSeenTerminalLauncherOnboarding(true) }
                                         }
                                     )
+                                    "analytics" -> analyticsManager?.let {
+                                        ai.antigem.ui.onboarding.AnalyticsConsentDialog(manager = it)
+                                    }
                                     else -> Unit
                                 }
                             }

@@ -1,8 +1,12 @@
 {
-  "version_code": 182,
-  "version_name": "2.1.0",
+  "version_code": 183,
+  "version_name": "2.1.1",
   "min_supported_version_code": 2,
   "changelog": [
+    "Added optional, privacy-first self-hosted usage analytics connected to your private Hostinger server (PHP 8.3 + SQLite, isolated from ProDesk Cloud)",
+    "Strictly opt-in by default with zero network request when choosing No thanks, pinned exclusively to ai.antigrv and your signing certificate",
+    "Added Settings → About → Privacy & Analytics card to toggle sharing, view last UTC check-in date, or delete your device record from the server",
+    "Preserved all v2.1.0 features: original v2 themes, 4 offline Arabic fonts, agent logo icons, Yasmine companion, and Termux OpenSSL/dpkg stability fixes",
     "Clean signed release built on the light and stable v2.0.9 foundation (no heavy v3 modules or beta UI regressions)",
     "Restored full original v2 theme system (all built-in and custom themes + wallpapers work smoothly without crashes)",
     "Added 4 bundled offline Arabic & Latin fonts (Cairo, Tajawal, IBM Plex Sans Arabic, Almarai) with separate heading and body pickers + live preview in Settings → Appearance",
